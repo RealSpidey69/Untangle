@@ -1,0 +1,57 @@
+# Implementation phases
+
+## Phase 1 — Personal canvas (implemented)
+
+Goal: make collecting and connecting ideas useful without infrastructure setup.
+
+- React + TypeScript application, React Flow canvas, Motion interactions.
+- White dot grid, bold card outlines, lime accents, floating action dock.
+- Bookmark and note CRUD, emoji, tags including Important, personal notes.
+- Card dragging, pan/zoom, labeled connections, connection deletion.
+- Search highlighting, browser-local persistence, JSON import/export.
+- Reduced-motion styling, mobile editor, build and browser tests, CI.
+
+Acceptance: a user can create, edit, connect, reload, export, restore, and delete research items. No credentials required.
+
+## Phase 2 — Cloud library and reliable enrichment (planned)
+
+- Add accounts and PostgreSQL-backed workspaces, items, tags, and connections.
+- Introduce a repository API behind board state; migrate local boards only after explicit user selection.
+- Enforce workspace permissions in API and database row-level security.
+- Save bookmarks immediately; queue metadata extraction with status and retries.
+- Fetch only public HTTP(S) destinations in a restricted worker. Revalidate DNS and every redirect, limit response sizes and timeouts, sanitize output, and preserve user edits.
+- Add optimistic updates with revision-based conflict handling, backups, and account deletion/export.
+
+Acceptance: two devices see the same authorized data; one user's data is inaccessible to another; failed enrichment never loses a bookmark.
+
+## Phase 3 — Research trails and stronger graph tools (planned)
+
+- Multiple named trails and saved graph views.
+- List/library view, tag filters, read-later and archive controls.
+- Undo/redo and keyboard-only editing/connection creation.
+- Related-item expansion, focused subgraphs, persisted viewport and layout.
+- Accessible non-graph alternatives and larger-board performance profiling.
+
+Acceptance: users can resume a trail, navigate relationships without a pointer, recover accidental changes, and retrieve specific links easily.
+
+## Phase 4 — Capture and portability (planned)
+
+- Browser extension using activeTab permission for explicit saves.
+- Browser bookmark HTML import with duplicate review.
+- Optional screenshots/previews in object storage, with storage quotas.
+- Versioned migration and export compatibility tests.
+
+Acceptance: save a page without copying its URL, and import an existing library without silent data loss.
+
+## Phase 5 — Optional discovery and collaboration (planned)
+
+- Semantic search and user-approved tag/connection suggestions.
+- Private-by-default workspace invitations and explicit roles.
+- Shared trails, comments, change history, and collaborative conflict handling.
+- Service monitoring, rate limits, usage budgets, and production rollout.
+
+Acceptance: suggested connections never silently change research; sharing grants only the intended access.
+
+## Release order
+
+Validate Phase 1 with real research sessions first. Phase 2 establishes the backend; Phases 3 and 4 can build on it. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.

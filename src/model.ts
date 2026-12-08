@@ -1,5 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
+import type { Metadata } from "./cloud/client";
 export type CardData = {
+  metadata?: Metadata;
   title: string;
   url: string;
   note: string;

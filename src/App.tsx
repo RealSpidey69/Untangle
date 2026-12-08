@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -28,13 +28,15 @@ import {
 } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import "./App.css";
+import { Backups } from "./cloud/Backups";
+import { Account } from "./cloud/Account";
+import { useBoard } from "./cloud/useBoard";
+import type { CloudConnection } from "./cloud/client";
 import {
-  emptyBoard,
   exampleBoard,
   parseBoard,
   safeUrl,
   storageKey,
-  type Board,
   type Card,
   type CardData,
 } from "./model";
@@ -73,6 +75,23 @@ function CardNode({ data, selected }: NodeProps<Card>) {
       <h2>{data.title}</h2>
       {data.url && <div className="domain">{new URL(data.url).hostname}</div>}
       {data.note && <p>{data.note}</p>}
+      {data.metadata && (
+        <div className="metadata-preview">
+          {data.metadata.status === "ready" ? (
+            <>
+              <span>FROM THE PAGE</span>
+              {data.metadata.title && <strong>{data.metadata.title}</strong>}
+              {data.metadata.description && <p>{data.metadata.description}</p>}
+            </>
+          ) : (
+            <span>
+              {data.metadata.status === "failed"
+                ? "Page details unavailable"
+                : "Fetching page details…"}
+            </span>
+          )}
+        </div>
+      )}
       <div className="tags">
         {data.tags.map((tag) => (
           <span
@@ -93,50 +112,60 @@ function CardNode({ data, selected }: NodeProps<Card>) {
   );
 }
 const nodeTypes = { card: CardNode };
-function load(): { board: Board; error: string } {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return { board: raw ? parseBoard(raw) : emptyBoard, error: "" };
-  } catch {
-    return {
-      board: emptyBoard,
-      error:
-        "Your saved board could not be read. Export or recover your browser data before saving new changes.",
-    };
-  }
-}
-function Workspace() {
-  const [initial] = useState(load);
-  const [board, setBoard] = useState<Board>(initial.board);
-  const [error, setError] = useState(initial.error);
-  const [canSave, setCanSave] = useState(!initial.error);
+function Workspace({
+  cloud,
+  accountControls,
+}: {
+  cloud?: CloudConnection;
+  accountControls: ReactNode;
+}) {
+  const {
+    board,
+    setBoard,
+    error,
+    setError,
+    setCanSave,
+    status,
+    metadata,
+    conflict,
+    syncFailed,
+    resolveConflict,
+    retrySync,
+  } = useBoard(cloud);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Card | null>(null);
   const [edgeId, setEdgeId] = useState<string | null>(null);
   const [connectionLabel, setConnectionLabel] = useState("");
-  const [status, setStatus] = useState("Saved on this browser");
   const fileInput = useRef<HTMLInputElement>(null);
   const { screenToFlowPosition, fitView } = useReactFlow();
-  useEffect(() => {
-    if (!canSave) return;
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(board));
-        setStatus("Saved on this browser");
-      } catch {
-        setError("Could not save locally. Export a backup to keep your work.");
-        setStatus("Not saved");
+  function copyLocal() {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        setError("There is no local canvas to copy.");
+        return;
       }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [board, canSave]);
+      const local = parseBoard(raw);
+      if (
+        !window.confirm(
+          "Copy your browser canvas to this cloud workspace? This replaces the current cloud canvas and keeps the local original.",
+        )
+      )
+        return;
+      setBoard(local);
+    } catch {
+      setError(
+        "Could not read the local canvas. Import a JSON backup instead.",
+      );
+    }
+  }
   const connect = useCallback(
     (c: Connection) =>
       setBoard((b) => ({
         ...b,
         edges: addEdge({ ...c, type: "default", label: "related" }, b.edges),
       })),
-    [],
+    [setBoard],
   );
   function create(kind: CardData["kind"]) {
     setEditing({
@@ -240,6 +269,10 @@ function Workspace() {
   }
   const visibleNodes: Card[] = board.nodes.map((n) => ({
     ...n,
+    data: {
+      ...n.data,
+      metadata: metadata[n.id]?.url === n.data.url ? metadata[n.id] : undefined,
+    },
     style: {
       opacity:
         !query ||
@@ -262,6 +295,18 @@ function Workspace() {
           My rabbit hole <span>PERSONAL SPACE</span>
         </span>
         <div className="header-actions">
+          {accountControls}
+          {cloud && (
+            <Backups
+              workspaceId={cloud.snapshot.workspaceId}
+              onRestore={setBoard}
+            />
+          )}
+          {cloud && (
+            <button className="account-button" onClick={copyLocal}>
+              Copy local canvas
+            </button>
+          )}
           <span className="save-status">
             <i />
             {status}
@@ -335,7 +380,7 @@ function Workspace() {
             setEditing(null);
           }}
           fitView
-        fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
           minZoom={0.2}
           maxZoom={2}
           deleteKeyCode={["Backspace", "Delete"]}
@@ -400,6 +445,23 @@ function Workspace() {
         {board.nodes.length} ideas <span> / </span>
         {board.edges.length} connections
       </div>
+      {cloud && (conflict || syncFailed) && (
+        <div className="sync-actions" role="status">
+          {conflict ? (
+            <>
+              <span>Another device changed this canvas.</span>
+              <button onClick={() => void resolveConflict(false)}>
+                Load cloud version
+              </button>
+              <button onClick={() => void resolveConflict(true)}>
+                Replace cloud with my edits
+              </button>
+            </>
+          ) : (
+            <button onClick={retrySync}>Retry cloud save</button>
+          )}
+        </div>
+      )}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -544,7 +606,15 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ReactFlowProvider>
-        <Workspace />
+        <Account>
+          {(cloud, controls) => (
+            <Workspace
+              key={cloud?.userId || "local"}
+              cloud={cloud}
+              accountControls={controls}
+            />
+          )}
+        </Account>
       </ReactFlowProvider>
     </MotionConfig>
   );

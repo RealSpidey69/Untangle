@@ -13,16 +13,16 @@ Goal: make collecting and connecting ideas useful without infrastructure setup.
 
 Acceptance: a user can create, edit, connect, reload, export, restore, and delete research items. No credentials required.
 
-## Phase 2 — Cloud library and reliable enrichment (planned)
+## Phase 2 — Cloud library and reliable enrichment (implemented; requires service configuration)
 
-- Add accounts and PostgreSQL-backed workspaces, items, tags, and connections.
-- Introduce a repository API behind board state; migrate local boards only after explicit user selection.
+- Supabase accounts and PostgreSQL-backed workspaces, items with tags, and connections.
+- Repository RPCs behind board state; migrate local boards only after explicit user selection.
 - Enforce workspace permissions in API and database row-level security.
 - Save bookmarks immediately; queue metadata extraction with status and retries.
 - Fetch only public HTTP(S) destinations in a restricted worker. Revalidate DNS and every redirect, limit response sizes and timeouts, sanitize output, and preserve user edits.
 - Add optimistic updates with revision-based conflict handling, backups, and account deletion/export.
 
-Acceptance: two devices see the same authorized data; one user's data is inaccessible to another; failed enrichment never loses a bookmark.
+Acceptance: two devices see the same authorized data; one user's data is inaccessible to another; failed enrichment never loses a bookmark. Automated SQL, worker and browser-flow checks cover these boundaries. See [Cloud setup](CLOUD_SETUP.md) to configure Supabase, the worker and deletion function; no hosted services are provisioned by this code change.
 
 ## Phase 3 — Research trails and stronger graph tools (planned)
 
@@ -54,4 +54,4 @@ Acceptance: suggested connections never silently change research; sharing grants
 
 ## Release order
 
-Validate Phase 1 with real research sessions first. Phase 2 establishes the backend; Phases 3 and 4 can build on it. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.
+Phases 1 and 2 are implemented. Configure and validate the cloud deployment before extending it; Phases 3 and 4 can build on it. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.

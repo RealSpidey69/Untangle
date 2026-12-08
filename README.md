@@ -6,41 +6,51 @@ A white dotted canvas for bookmarks, emoji, tags, side notes, and connected idea
 
 ## What works today
 
-- Start with a blank canvas or load the optional example.
-- Save HTTP(S) links with a title, emoji, comma-separated tags, and personal notes.
-- Add standalone side notes; double-click cards to edit them.
-- Pan, zoom, drag, and connect cards using their top/bottom handles. Click a source handle, then a target handle, or drag between them.
-- Click a connection to label or remove it. Select cards/connections and press Delete to remove them.
-- Search titles, URLs, notes, and tags; unrelated cards dim.
-- Autosave to this browser; export/import validated JSON backups.
-- Responsive editing and reduced-motion support.
+- Blank canvas, optional example, pan/zoom, draggable cards and labeled connections.
+- Bookmark and side-note editing, emojis, tags, notes, and search highlighting.
+- Browser-local saving and validated JSON backup/import.
+- Optional Supabase email/password accounts and a private cloud workspace.
+- Explicit local-to-cloud migration, automatic saving, local draft recovery, and conflict resolution.
+- Last 20 cloud versions with restore, plus export and account deletion.
+- Durable metadata jobs with bounded retries; safe page fetching without overwriting personal edits.
+- Mobile editing, reduced-motion support, build checks, database tests, browser tests and CI.
 
 ## Run locally
 
-Use Node.js 24 and npm.
+Use Node.js 24 and npm. Cloud credentials are optional.
 
 ```sh
 npm ci
 npm run dev -- --host 0.0.0.0 --port 3000
 ```
 
+For cloud accounts and metadata, follow [Cloud setup](docs/CLOUD_SETUP.md). This includes the database migration, public browser variables, server-only worker credentials, and account-deletion function deployment. No backend credentials are committed.
+
+## Use the canvas
+
+Save a link or add a side note from the dock. Double-click a card to edit. Click a source handle and then a target handle (or drag between them) to connect cards. Click an edge to edit its label. Selected cards/connections can be deleted with Delete. Search dims unrelated items.
+
+Cloud sign-in opens a separate private canvas. Use **Copy local canvas** to migrate explicitly. A stale save shows a conflict with choices to load cloud data or replace it with your preserved edits. Export first if you want to keep both versions. **Backups** restores recent cloud saves.
+
+## Verification
+
 ```sh
 npm run lint
 npm run build
+npm run test:server
 npx playwright install chromium
 npm test
+npm run test:cloud
 ```
 
-To use a preinstalled Chromium executable, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium` when running tests. CI installs Playwright's Chromium automatically.
+`test:server` executes the SQL migration in PGlite (PostgreSQL compiled to WASM) with test Auth roles, checks isolation/atomicity/queue behavior, and tests the worker's URL and HTTP protections plus deletion authorization. Cloud browser tests use a controlled Supabase API fixture; they do not require a real account. For a preinstalled Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`.
 
-## Data and limitations
+## Data and current limits
 
-This release is local-first: there is no account, server, cloud synchronization, metadata scraper, or AI service. Data is saved in localStorage under `untangle.board.v1`, scoped to this browser and origin. Clearing browser storage deletes it. Export backups before moving browsers or origins. This is intended for a single active tab; simultaneous tabs can overwrite one another. A save failure displays an alert. An unreadable stored board is not overwritten automatically.
+Local-mode data is scoped to this browser and origin under `untangle.board.v1`. Clearing browser storage deletes it; export backups before switching browsers/origins. Cloud drafts are scoped to account/workspace. Browser data is not encrypted by the app. Local-mode simultaneous tabs can overwrite one another; cloud saves use revision checks.
 
-JSON import replaces the canvas after confirmation when it contains cards. Import validates the schema, links, identities, and relationship endpoints; backups are limited to 10 MB, 3,000 nodes and 10,000 edges. Those are defensive input limits, not performance guarantees. Keep initial boards to a few hundred cards. Undo/redo, multiple trails, keyboard-only editing/connection creation, and large-graph performance work are future scope.
+JSON import validates the schema and HTTP(S) links, replaces the canvas after confirmation, and is limited to 10 MB / 3,000 cards / 10,000 edges. Those are input limits, not performance guarantees; keep current canvases to a few hundred cards. Cloud validation also limits field lengths and tags. Metadata fetching uses no login cookies, executes no scripts, and may fail for protected pages without losing bookmarks.
 
-Only user-supplied HTTP(S) links open in a new tab with `noopener noreferrer`. The app doesn't fetch bookmarked pages. Google Fonts supplies optional typefaces; system fonts are the fallback. Fonts can be self-hosted for a fully offline deployment.
+Google Fonts supplies optional typefaces with system fallbacks. Self-host fonts for a fully offline deployment. Undo/redo, multiple trails, comprehensive keyboard-only graph controls, extension capture, collaboration and semantic search remain planned.
 
-## Architecture and roadmap
-
-See [implementation phases](docs/PHASES.md) and [system architecture](docs/ARCHITECTURE.md). This repository implements Phase 1. Later phases are intentionally marked planned; they require backend infrastructure and product decisions.
+See [implementation phases](docs/PHASES.md), [system architecture](docs/ARCHITECTURE.md), and [cloud setup](docs/CLOUD_SETUP.md).

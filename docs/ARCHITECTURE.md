@@ -12,31 +12,34 @@ flowchart LR
   Import[Validated JSON import] --> Board
 ```
 
-`src/model.ts` defines board v1, card types, URL validation, import validation, and an optional example. `src/App.tsx` owns the board and coordinates canvas interactions, editing, search and backups. React Flow owns node positions and connection geometry. Motion animates the inner card so it does not compete with canvas transforms. System reduced-motion preferences disable movement.
+`src/model.ts` defines board v1, card types, URL validation, import validation, and an optional example. `src/cloud/useBoard.ts` owns persistence; `src/App.tsx` coordinates canvas interactions, editing, search and backups. React Flow owns node positions and connection geometry. Motion animates the inner card so it does not compete with canvas transforms. System reduced-motion preferences disable movement.
 
 A card has an ID, position, kind (bookmark or note), title, URL, emoji, text note, and tags. An edge has an ID, source, target and optional relationship label. Deleting a card removes incident edges. Imports reconstruct known fields rather than trusting arbitrary React Flow properties. Persisted data is versioned for future migrations.
 
-No remote page is fetched by the client. Links are validated as HTTP(S); React escapes text content. Canvas and editor changes update one state object and save after a short debounce. Save failures are visible, and invalid saved data is preserved instead of being overwritten.
+No remote page is fetched by the client. Links are validated as HTTP(S); React escapes text content. Canvas and editor changes update one state object; cloud writes use a short debounce. Save failures are visible, and invalid saved data is preserved instead of being overwritten.
 
-## Planned: cloud architecture
+## Implemented: optional cloud architecture
 
 ```mermaid
 flowchart TD
   Web[Web app] --> API[Application API]
-  Extension[Browser extension] --> API
-  API --> Auth[Authentication and authorization]
-  API --> DB[(PostgreSQL)]
+  API --> Auth[Supabase Auth and database ownership checks]
+  API --> DB[(Supabase PostgreSQL with RLS)]
   API --> Queue[Background queue]
-  Queue --> Worker[Restricted metadata worker]
+  Queue --> Worker[Node metadata worker with restricted URL policy]
   Worker --> Public[Validated public web destinations]
   Worker --> DB
-  Worker --> Objects[(Object storage)]
+  Web --> Delete[Account deletion Edge Function]
 ```
 
-Keep the application as a modular monolith with a separately deployed worker. PostgreSQL is sufficient for relationships and full-text search; a graph database is unnecessary initially. The current static frontend can use a server API without a rewrite, or be migrated to a full-stack framework when requirements justify it.
+Supabase PostgREST exposes a small database RPC API. `ensure_workspace` creates the signed-in user's private workspace; `read_board` returns graph, revision and metadata in one database snapshot; `save_board` locks the workspace, checks ownership and revision, validates the graph, and atomically persists items/connections and queues enrichment. Composite foreign keys prevent cross-workspace graph endpoints. Security-definer functions use an empty search path and explicit grants; RLS permits only owner reads, and direct client writes are revoked.
 
-Suggested backend: managed PostgreSQL, Supabase Auth and object storage, and a managed job queue. Provider selection and deployment are deferred. Required entities: workspaces, memberships, items, bookmarks, notes, trails, trail_members, tags, item_tags, connections, graph_views, and graph_positions. Foreign keys and workspace checks must apply to both endpoints of every connection.
+The current schema stores tags and personal notes in each item's validated JSON data. Named trails, separate tag catalogs, memberships, and shared permissions remain Phase 3/5 work. No graph database is needed. Full-text search remains a later optimization; current search runs on the loaded board.
 
-API boundaries: item CRUD, connection CRUD, trail membership, search, import/export, metadata job submission and job status. Mutations use idempotency where retried and a revision token for conflict detection. Metadata uses field provenance so fetched values never replace user edits accidentally.
+`src/cloud/useBoard.ts` is the repository boundary. Local mode retains the original browser board. Authenticated mode saves canonical graph data with a revision and mutation UUID, serializes in-flight saves, stores account-scoped drafts, and polls only while clean. Conflicts preserve local edits and require explicit resolution. Auth state transitions remount the workspace by user identity; token refresh preserves it.
 
-Test boundaries: board validation, persistence and recovery, import/export round trips, graph editing, mobile layout, ownership isolation, URL-fetch isolation, and migration correctness. Backend-specific checks belong to Phase 2; Phase 1 browser tests exercise implemented behavior only.
+`metadata_jobs` is the durable queue. Service-role-only claim/finish RPCs use row locks, expiring leases, bounded retries and lease checks. The Node worker validates destination DNS on every redirect and pins the validated IP in the HTTP lookup, with byte/time/redirect limits. Fetched text is stored separately from user fields and rendered as React text. A changed URL invalidates old jobs. Images and full-page archives are not fetched.
+
+`board_backups` retains the last 20 successful graph revisions. A mutation UUID makes retries idempotent within retained history; older retries fail the revision check rather than applying twice. Restore uses the same normal save path. The deletion Edge Function verifies the caller with Supabase Auth before deleting that user's Auth record; foreign keys cascade all associated application data.
+
+Tests cover SQL ownership/RLS, revisions, validation, backup retention, stale leases and queue retries in a PostgreSQL engine; worker DNS/redirect/transport protections; account deletion authorization; local browser interactions; and authenticated browser flows against an API fixture. Live hosted auth, email delivery and deployed worker operation require the smoke checks in [Cloud setup](CLOUD_SETUP.md).

@@ -1,6 +1,9 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { Metadata } from "./cloud/client";
+import type { Trail, SavedView, Viewport } from "./research/types";
 export type CardData = {
+  readLater?: boolean;
+  archived?: boolean;
   metadata?: Metadata;
   title: string;
   url: string;
@@ -11,9 +14,16 @@ export type CardData = {
   [key: string]: unknown;
 };
 export type Card = Node<CardData, "card">;
-export type Board = { version: 1; nodes: Card[]; edges: Edge[] };
+export type Board = {
+  version: 2;
+  nodes: Card[];
+  edges: Edge[];
+  trails?: Trail[];
+  views?: SavedView[];
+  viewport?: Viewport;
+};
 export const storageKey = "untangle.board.v1";
-export const emptyBoard: Board = { version: 1, nodes: [], edges: [] };
+export const emptyBoard: Board = { version: 2, nodes: [], edges: [] };
 export function safeUrl(value: string) {
   try {
     const url = new URL(value);
@@ -25,7 +35,8 @@ export function safeUrl(value: string) {
 export function parseBoard(text: string): Board {
   const b = JSON.parse(text);
   if (
-    b.version !== 1 ||
+    !b ||
+    ![1, 2].includes(b.version) ||
     !Array.isArray(b.nodes) ||
     !Array.isArray(b.edges) ||
     b.nodes.length > 3000 ||
@@ -50,6 +61,8 @@ export function parseBoard(text: string): Board {
       !["title", "url", "note", "emoji"].every(
         (k) => typeof d[k] === "string",
       ) ||
+      (d.readLater !== undefined && typeof d.readLater !== "boolean") ||
+      (d.archived !== undefined && typeof d.archived !== "boolean") ||
       !Array.isArray(d.tags) ||
       !d.tags.every((t) => typeof t === "string") ||
       (d.url && !safeUrl(d.url))
@@ -66,6 +79,9 @@ export function parseBoard(text: string): Board {
         emoji: d.emoji,
         tags: d.tags,
         kind: d.kind,
+        readLater:
+          d.readLater ?? d.tags.some((t) => t.toLowerCase() === "read later"),
+        archived: d.archived ?? false,
       },
     };
   });
@@ -90,10 +106,108 @@ export function parseBoard(text: string): Board {
       type: "default",
     };
   });
-  return { version: 1, nodes, edges };
+  const validId = (id: unknown) =>
+    typeof id === "string" && id.length > 0 && id.length <= 200;
+  const validName = (name: unknown) =>
+    typeof name === "string" && name.trim().length > 0 && name.length <= 100;
+  const validViewport = (v: Viewport) =>
+    v &&
+    Number.isFinite(v.x) &&
+    Number.isFinite(v.y) &&
+    Math.abs(v.x) <= 1e7 &&
+    Math.abs(v.y) <= 1e7 &&
+    Number.isFinite(v.zoom) &&
+    v.zoom >= 0.2 &&
+    v.zoom <= 2;
+  if (
+    b.trails !== undefined &&
+    (!Array.isArray(b.trails) || b.trails.length > 100)
+  )
+    throw new Error("Invalid trails.");
+  const trailIds = new Set<string>();
+  const trails: Trail[] = (b.trails || []).map((t: Trail) => {
+    if (
+      !t ||
+      !validId(t.id) ||
+      trailIds.has(t.id) ||
+      !validName(t.name) ||
+      !Array.isArray(t.itemIds) ||
+      t.itemIds.length > 3000 ||
+      !t.itemIds.every((id) => ids.has(id)) ||
+      new Set(t.itemIds).size !== t.itemIds.length
+    )
+      throw new Error("Invalid trail.");
+    trailIds.add(t.id);
+    return { id: t.id, name: t.name, itemIds: [...t.itemIds] };
+  });
+  if (b.views !== undefined && (!Array.isArray(b.views) || b.views.length > 30))
+    throw new Error("Invalid saved views.");
+  const viewIds = new Set<string>();
+  const views: SavedView[] = (b.views || []).map((v: SavedView) => {
+    if (
+      !v ||
+      !validId(v.id) ||
+      viewIds.has(v.id) ||
+      !validName(v.name) ||
+      typeof v.trailId !== "string" ||
+      (v.trailId && !trailIds.has(v.trailId)) ||
+      typeof v.tag !== "string" ||
+      v.tag.length > 100 ||
+      !["active", "all", "readLater", "archived"].includes(v.status) ||
+      typeof v.focusId !== "string" ||
+      (v.focusId && !ids.has(v.focusId)) ||
+      !Number.isInteger(v.depth) ||
+      v.depth < 1 ||
+      v.depth > 3 ||
+      !validViewport(v.viewport) ||
+      !Array.isArray(v.positions) ||
+      v.positions.length > 3000
+    )
+      throw new Error("Invalid saved view.");
+    const positions = new Set<string>();
+    for (const p of v.positions) {
+      if (
+        !p ||
+        !ids.has(p.id) ||
+        positions.has(p.id) ||
+        !Number.isFinite(p.x) ||
+        !Number.isFinite(p.y) ||
+        Math.abs(p.x) > 1e7 ||
+        Math.abs(p.y) > 1e7
+      )
+        throw new Error("Invalid saved layout.");
+      positions.add(p.id);
+    }
+    viewIds.add(v.id);
+    return {
+      id: v.id,
+      name: v.name,
+      trailId: v.trailId,
+      tag: v.tag,
+      status: v.status,
+      focusId: v.focusId,
+      depth: v.depth,
+      viewport: { x: v.viewport.x, y: v.viewport.y, zoom: v.viewport.zoom },
+      positions: v.positions.map((p) => ({ id: p.id, x: p.x, y: p.y })),
+    };
+  });
+  if (b.viewport !== undefined && !validViewport(b.viewport))
+    throw new Error("Invalid viewport.");
+  return {
+    version: 2,
+    nodes,
+    edges,
+    trails,
+    views,
+    ...(b.viewport
+      ? {
+          viewport: { x: b.viewport.x, y: b.viewport.y, zoom: b.viewport.zoom },
+        }
+      : {}),
+  };
 }
 export const exampleBoard: Board = {
-  version: 1,
+  version: 2,
   nodes: [
     {
       id: "a",
@@ -152,3 +266,10 @@ export const exampleBoard: Board = {
     },
   ],
 };
+
+export function boardText(board: Board) {
+  const clean = parseBoard(JSON.stringify(board));
+  clean.nodes.sort((a, b) => a.id.localeCompare(b.id));
+  clean.edges.sort((a, b) => a.id.localeCompare(b.id));
+  return JSON.stringify(clean);
+}

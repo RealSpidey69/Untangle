@@ -260,3 +260,51 @@ test("idle polling shows metadata separately and refreshes another device’s ch
     page.getByRole("heading", { name: "Edited on another device" }),
   ).toBeVisible({ timeout: 8000 });
 });
+
+test("research trails and views sync to another device, and unchanged polling preserves undo", async ({
+  page,
+  context,
+  browser,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await page
+    .getByRole("button", { name: "Trails & views", exact: true })
+    .click();
+  await page.getByLabel("New trail name").fill("Cloud research");
+  await page.getByRole("button", { name: "Create trail", exact: true }).click();
+  await page.getByLabel("Close trails and views").click();
+  await note(page, "Shared between my devices");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Trails & views", exact: true })
+    .click();
+  await page.getByLabel("View name", { exact: true }).fill("Resume research");
+  await page.getByRole("button", { name: "Save current view" }).click();
+  await page.getByLabel("Close trails and views").click();
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  const nextPoll = page.waitForResponse((r) => r.url().endsWith("/read_board"));
+  await nextPoll;
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeEnabled();
+  const second = await browser.newContext();
+  await api.attach(second);
+  const other = await second.newPage();
+  await login(other);
+  await other
+    .getByLabel("Filter by trail")
+    .selectOption({ label: "Cloud research" });
+  await other.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(
+    other.getByRole("heading", { name: "Shared between my devices" }),
+  ).toBeVisible();
+  await other
+    .getByRole("button", { name: "Trails & views", exact: true })
+    .click();
+  await expect(
+    other.getByRole("button", { name: "Resume research", exact: true }),
+  ).toBeVisible();
+  await second.close();
+});

@@ -85,3 +85,7 @@ Cloud revisions are saved after a 600 ms idle period. Dirty cloud drafts are als
 **Backups** lists the latest 20 successful graph saves. Restore becomes a new revision; JSON export is always available. These recent revisions are not a substitute for database disaster recovery. Enable and verify the provider's database backups/PITR and retention policy appropriate to the deployment plan.
 
 This phase uses whole-board writes and is intended for personal canvases of a few hundred cards. Shared workspaces, granular collaborative operations, screenshot storage, full-page archiving, and semantic search remain later phases. Startup while fully offline cannot authenticate/load a cloud workspace; after reconnection, unsynced browser drafts can be recovered. Local mode remains available when cloud configuration is absent.
+
+## Upgrading to Phase 3
+
+Run `npx supabase db push` to apply `202612080002_research.sql` before publishing the updated frontend. No new secrets or worker changes are required. The migration preserves existing items and metadata jobs; old clients cannot overwrite new trail/view state. See [Research tools](RESEARCH_TOOLS.md) for version-2 backup migration and controls.

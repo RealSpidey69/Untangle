@@ -24,7 +24,7 @@ Acceptance: a user can create, edit, connect, reload, export, restore, and delet
 
 Acceptance: two devices see the same authorized data; one user's data is inaccessible to another; failed enrichment never loses a bookmark. Automated SQL, worker and browser-flow checks cover these boundaries. See [Cloud setup](CLOUD_SETUP.md) to configure Supabase, the worker and deletion function; no hosted services are provisioned by this code change.
 
-## Phase 3 — Research trails and stronger graph tools (planned)
+## Phase 3 — Research trails and stronger graph tools (implemented)
 
 - Multiple named trails and saved graph views.
 - List/library view, tag filters, read-later and archive controls.
@@ -32,7 +32,7 @@ Acceptance: two devices see the same authorized data; one user's data is inacces
 - Related-item expansion, focused subgraphs, persisted viewport and layout.
 - Accessible non-graph alternatives and larger-board performance profiling.
 
-Acceptance: users can resume a trail, navigate relationships without a pointer, recover accidental changes, and retrieve specific links easily.
+Acceptance: users can resume a trail, navigate relationships without a pointer, recover accidental changes, and retrieve specific links easily. See [Research tools](RESEARCH_TOOLS.md) for controls, migration steps and measured performance.
 
 ## Phase 4 — Capture and portability (planned)
 
@@ -54,4 +54,4 @@ Acceptance: suggested connections never silently change research; sharing grants
 
 ## Release order
 
-Phases 1 and 2 are implemented. Configure and validate the cloud deployment before extending it; Phases 3 and 4 can build on it. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.
+Phases 1–3 are implemented. Apply the research migration to configured cloud deployments; Phase 4 can build on the current library. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.

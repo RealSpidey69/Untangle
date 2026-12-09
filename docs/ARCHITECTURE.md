@@ -12,7 +12,7 @@ flowchart LR
   Import[Validated JSON import] --> Board
 ```
 
-`src/model.ts` defines board v1, card types, URL validation, import validation, and an optional example. `src/cloud/useBoard.ts` owns persistence; `src/App.tsx` coordinates canvas interactions, editing, search and backups. React Flow owns node positions and connection geometry. Motion animates the inner card so it does not compete with canvas transforms. System reduced-motion preferences disable movement.
+`src/model.ts` defines board v2 with version 1 migration, card types, URL validation, import validation, and an optional example. `src/cloud/useBoard.ts` owns persistence; `src/App.tsx` coordinates canvas interactions, editing, search and backups. React Flow owns node positions and connection geometry. Motion animates the inner card so it does not compete with canvas transforms. System reduced-motion preferences disable movement.
 
 A card has an ID, position, kind (bookmark or note), title, URL, emoji, text note, and tags. An edge has an ID, source, target and optional relationship label. Deleting a card removes incident edges. Imports reconstruct known fields rather than trusting arbitrary React Flow properties. Persisted data is versioned for future migrations.
 
@@ -34,7 +34,7 @@ flowchart TD
 
 Supabase PostgREST exposes a small database RPC API. `ensure_workspace` creates the signed-in user's private workspace; `read_board` returns graph, revision and metadata in one database snapshot; `save_board` locks the workspace, checks ownership and revision, validates the graph, and atomically persists items/connections and queues enrichment. Composite foreign keys prevent cross-workspace graph endpoints. Security-definer functions use an empty search path and explicit grants; RLS permits only owner reads, and direct client writes are revoked.
 
-The current schema stores tags and personal notes in each item's validated JSON data. Named trails, separate tag catalogs, memberships, and shared permissions remain Phase 3/5 work. No graph database is needed. Full-text search remains a later optimization; current search runs on the loaded board.
+The current schema stores tags and personal notes in each item's validated JSON data. Named trails and saved views are validated workspace research state. Separate tag catalogs and shared permissions remain future work. No graph database is needed. Full-text search remains a later optimization; current search runs on the loaded board.
 
 `src/cloud/useBoard.ts` is the repository boundary. Local mode retains the original browser board. Authenticated mode saves canonical graph data with a revision and mutation UUID, serializes in-flight saves, stores account-scoped drafts, and polls only while clean. Conflicts preserve local edits and require explicit resolution. Auth state transitions remount the workspace by user identity; token refresh preserves it.
 
@@ -43,3 +43,11 @@ The current schema stores tags and personal notes in each item's validated JSON 
 `board_backups` retains the last 20 successful graph revisions. A mutation UUID makes retries idempotent within retained history; older retries fail the revision check rather than applying twice. Restore uses the same normal save path. The deletion Edge Function verifies the caller with Supabase Auth before deleting that user's Auth record; foreign keys cascade all associated application data.
 
 Tests cover SQL ownership/RLS, revisions, validation, backup retention, stale leases and queue retries in a PostgreSQL engine; worker DNS/redirect/transport protections; account deletion authorization; local browser interactions; and authenticated browser flows against an API fixture. Live hosted auth, email delivery and deployed worker operation require the smoke checks in [Cloud setup](CLOUD_SETUP.md).
+
+## Phase 3 research state
+
+`src/research/history.ts` manages bounded undo/redo with grouped drag operations. Selection and viewport updates bypass undo; adopting a changed remote graph resets history. `graph.ts` provides intersecting filters, breadth-first related-item expansion and reference cleanup. Deleting cards removes their edge, membership and saved-layout references in the same history action.
+
+`ResearchTools.tsx` provides trails, saved views, a paginated library and keyboard connection forms. Rendering is capped independently of stored data: 250 graph cards, 50 library rows and 25 relationship forms per page. The full board remains available to filters, exports and persistence.
+
+The second database migration adds `workspaces.research`, upgrades card status fields and validates all references before using the existing graph transaction. Research state and full version-2 backups commit atomically with items and connections. Wrapper RPCs retain ownership checks; internal legacy RPCs are revoked from client roles. Existing backups migrate on frontend read.

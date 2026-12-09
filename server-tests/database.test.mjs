@@ -48,6 +48,9 @@ before(async () => {
   await db.exec(
     await readFile("supabase/migrations/202612080001_cloud.sql", "utf8"),
   );
+  await db.exec(
+    await readFile("supabase/migrations/202612080002_research.sql", "utf8"),
+  );
   a = (await as(alice, "select public.ensure_workspace() as id")).rows[0].id;
   b = (await as(bob, "select public.ensure_workspace() as id")).rows[0].id;
 });

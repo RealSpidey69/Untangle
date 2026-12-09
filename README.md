@@ -13,6 +13,9 @@ A white dotted canvas for bookmarks, emoji, tags, side notes, and connected idea
 - Explicit local-to-cloud migration, automatic saving, local draft recovery, and conflict resolution.
 - Last 20 cloud versions with restore, plus export and account deletion.
 - Durable metadata jobs with bounded retries; safe page fetching without overwriting personal edits.
+- Named trails, saved layouts/views, related-card exploration, and a paginated library.
+- Combined tag/trail/status filters, reading status and archive controls.
+- Undo/redo and keyboard-accessible editing and connection forms.
 - Mobile editing, reduced-motion support, build checks, database tests, browser tests and CI.
 
 ## Run locally
@@ -51,6 +54,8 @@ Local-mode data is scoped to this browser and origin under `untangle.board.v1`. 
 
 JSON import validates the schema and HTTP(S) links, replaces the canvas after confirmation, and is limited to 10 MB / 3,000 cards / 10,000 edges. Those are input limits, not performance guarantees; keep current canvases to a few hundred cards. Cloud validation also limits field lengths and tags. Metadata fetching uses no login cookies, executes no scripts, and may fail for protected pages without losing bookmarks.
 
-Google Fonts supplies optional typefaces with system fallbacks. Self-host fonts for a fully offline deployment. Undo/redo, multiple trails, comprehensive keyboard-only graph controls, extension capture, collaboration and semantic search remain planned.
+Google Fonts supplies optional typefaces with system fallbacks. Self-host fonts for a fully offline deployment. The library and Connections panel provide keyboard alternatives to graph manipulation. Extension capture, collaboration and semantic search remain planned.
 
 See [implementation phases](docs/PHASES.md), [system architecture](docs/ARCHITECTURE.md), and [cloud setup](docs/CLOUD_SETUP.md).
+
+For Phase 3 controls, upgrade instructions and performance results, see [Research tools](docs/RESEARCH_TOOLS.md). Existing Supabase installations must apply the new migration before using this frontend.

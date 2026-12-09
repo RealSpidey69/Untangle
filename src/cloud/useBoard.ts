@@ -1,4 +1,5 @@
 /* oxlint-disable react/set-state-in-effect -- Synchronizes local and remote repositories and their status. */
+import { useBoardHistory } from "../research/history";
 import { useEffect, useRef, useState } from "react";
 import { emptyBoard, parseBoard, storageKey, type Board } from "../model";
 import {
@@ -58,7 +59,8 @@ function initialize(cloud?: CloudConnection) {
 }
 export function useBoard(cloud?: CloudConnection) {
   const [initial] = useState(() => initialize(cloud));
-  const [board, setBoard] = useState(initial.board);
+  const history = useBoardHistory(initial.board);
+  const { board, setBoard, replaceBoard } = history;
   const [error, setError] = useState(initial.error);
   const [canSave, setCanSave] = useState(!initial.blocked);
   const [conflict, setConflict] = useState(initial.conflict);
@@ -218,7 +220,8 @@ export function useBoard(cloud?: CloudConnection) {
           text: boardText(remote.board),
         };
         setMetadata(remote.metadata);
-        setBoard(remote.board);
+        if (boardText(current.current) !== boardText(remote.board))
+          replaceBoard(remote.board);
         setStatus("Saved to cloud");
       } catch {
         if (!canceled)
@@ -229,7 +232,7 @@ export function useBoard(cloud?: CloudConnection) {
       canceled = true;
       clearInterval(timer);
     };
-  }, [cloud]);
+  }, [cloud, replaceBoard]);
   async function resolveConflict(replace: boolean) {
     if (!cloud || busy.current) return;
     if (
@@ -249,7 +252,8 @@ export function useBoard(cloud?: CloudConnection) {
       };
       pending.current = null;
       if (!replace) {
-        setBoard(remote.board);
+        if (boardText(current.current) !== boardText(remote.board))
+          replaceBoard(remote.board);
         current.current = remote.board;
         localStorage.removeItem(draftKey);
       }
@@ -265,6 +269,7 @@ export function useBoard(cloud?: CloudConnection) {
     }
   }
   return {
+    ...history,
     board,
     setBoard,
     error,

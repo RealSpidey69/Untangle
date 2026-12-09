@@ -1,4 +1,11 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -28,6 +35,9 @@ import {
 } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import "./App.css";
+import { ResearchTools, Library } from "./research/ResearchTools";
+import { filterCards, matchesQuery } from "./research/graph";
+import { defaultFilters, type SavedView } from "./research/types";
 import { Backups } from "./cloud/Backups";
 import { Account } from "./cloud/Account";
 import { useBoard } from "./cloud/useBoard";
@@ -131,13 +141,103 @@ function Workspace({
     syncFailed,
     resolveConflict,
     retrySync,
+    transient,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    begin,
+    end,
   } = useBoard(cloud);
   const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState(defaultFilters);
+  const [mode, setMode] = useState<"canvas" | "library">("canvas");
+  const editorOrigin = useRef<HTMLElement | null>(null);
+  function openEditor(card: Card) {
+    editorOrigin.current = document.activeElement as HTMLElement;
+    setEditing(card);
+    setEdgeId(null);
+  }
+  function closeEditor() {
+    setEditing(null);
+    editorOrigin.current?.focus();
+  }
+
   const [editing, setEditing] = useState<Card | null>(null);
   const [edgeId, setEdgeId] = useState<string | null>(null);
   const [connectionLabel, setConnectionLabel] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  const { screenToFlowPosition, fitView, getViewport, setViewport } =
+    useReactFlow();
+  useEffect(() => {
+    if (editing)
+      document
+        .querySelector<HTMLInputElement>('.editor input[name="title"]')
+        ?.focus();
+  }, [editing]);
+  useEffect(() => {
+    function keys(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (event.key === "Escape") {
+        setEditing(null);
+        setEdgeId(null);
+        return;
+      }
+      if (target.closest('input,textarea,select,[contenteditable="true"]'))
+        return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+      }
+    }
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, [undo, redo]);
+  function loadView(view: SavedView) {
+    setFilters({
+      trailId: view.trailId,
+      tag: view.tag,
+      status: view.status,
+      focusId: view.focusId,
+      depth: view.depth,
+    });
+    setQuery("");
+    setMode("canvas");
+    const positions = new Map(
+      view.positions.map((p) => [p.id, { x: p.x, y: p.y }]),
+    );
+    setBoard((b) => ({
+      ...b,
+      viewport: view.viewport,
+      nodes: b.nodes.map((n) => ({
+        ...n,
+        position: positions.get(n.id) || n.position,
+      })),
+    }));
+    void setViewport(view.viewport);
+  }
+  function focusCard(id: string) {
+    setFilters({ ...defaultFilters, status: "all", focusId: id });
+    setQuery("");
+    setMode("canvas");
+    setTimeout(() => fitView({ padding: 0.3, maxZoom: 1 }), 50);
+  }
+  function toggleCard(id: string, field: "readLater" | "archived") {
+    setBoard((b) => ({
+      ...b,
+      nodes: b.nodes.map((n) =>
+        n.id === id
+          ? { ...n, data: { ...n.data, [field]: !n.data[field] } }
+          : n,
+      ),
+    }));
+  }
+
   function copyLocal() {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -168,7 +268,7 @@ function Workspace({
     [setBoard],
   );
   function create(kind: CardData["kind"]) {
-    setEditing({
+    openEditor({
       id: crypto.randomUUID(),
       type: "card",
       position: screenToFlowPosition({
@@ -203,6 +303,8 @@ function Workspace({
         url,
         emoji: String(form.get("emoji") || "🔗"),
         note: String(form.get("note") || ""),
+        readLater: form.get("readLater") === "on",
+        archived: form.get("archived") === "on",
         tags: [
           ...new Set(
             String(form.get("tags") || "")
@@ -216,11 +318,17 @@ function Workspace({
     if (!card.data.title) return;
     setBoard((b) => ({
       ...b,
+      trails: (b.trails || []).map((t) => ({
+        ...t,
+        itemIds: form.getAll("trail").includes(t.id)
+          ? [...new Set([...t.itemIds, card.id])]
+          : t.itemIds.filter((id) => id !== card.id),
+      })),
       nodes: b.nodes.some((n) => n.id === card.id)
         ? b.nodes.map((n) => (n.id === card.id ? card : n))
         : [...b.nodes, card],
     }));
-    setEditing(null);
+    closeEditor();
     setError("");
   }
   function removeCard() {
@@ -267,22 +375,36 @@ function Workspace({
       if (fileInput.current) fileInput.current.value = "";
     }
   }
-  const visibleNodes: Card[] = board.nodes.map((n) => ({
-    ...n,
-    data: {
-      ...n.data,
-      metadata: metadata[n.id]?.url === n.data.url ? metadata[n.id] : undefined,
-    },
-    style: {
-      opacity:
-        !query ||
-        `${n.data.title} ${n.data.note} ${n.data.tags.join(" ")} ${n.data.url}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-          ? 1
-          : 0.16,
-    },
-  }));
+  const filtered = useMemo(() => filterCards(board, filters), [board, filters]);
+  const matching = useMemo(
+    () => filtered.filter((n) => matchesQuery(n, query)),
+    [filtered, query],
+  );
+  const visibleNodes: Card[] = useMemo(
+    () =>
+      [...filtered]
+        .sort(
+          (a, b) =>
+            Number(b.id === filters.focusId) -
+              Number(a.id === filters.focusId) ||
+            Number(matchesQuery(b, query)) - Number(matchesQuery(a, query)),
+        )
+        .slice(0, 250)
+        .map((n) => ({
+          ...n,
+          data: {
+            ...n.data,
+            metadata:
+              metadata[n.id]?.url === n.data.url ? metadata[n.id] : undefined,
+          },
+          style: { opacity: matchesQuery(n, query) ? 1 : 0.16 },
+        })),
+    [filtered, metadata, query, filters.focusId],
+  );
+  const visibleIds = new Set(visibleNodes.map((n) => n.id));
+  const visibleEdges = board.edges.filter(
+    (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
+  );
   return (
     <div className="app-shell">
       <header>
@@ -351,44 +473,107 @@ function Workspace({
           )}
         </label>
       </div>
+      <ResearchTools
+        board={board}
+        setBoard={setBoard}
+        filters={filters}
+        setFilters={setFilters}
+        mode={mode}
+        setMode={setMode}
+        undo={undo}
+        redo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        getViewport={getViewport}
+        loadView={loadView}
+        onError={setError}
+      />
       <main aria-label="Research canvas">
-        <ReactFlow
-          nodes={visibleNodes}
-          edges={board.edges}
-          nodeTypes={nodeTypes}
-          onNodesChange={(changes) =>
-            setBoard((b) => ({
-              ...b,
-              nodes: applyNodeChanges(changes, b.nodes),
-            }))
-          }
-          onEdgesChange={(changes) =>
-            setBoard((b) => ({
-              ...b,
-              edges: applyEdgeChanges(changes, b.edges),
-            }))
-          }
-          onConnect={connect}
-          isValidConnection={(c) => c.source !== c.target}
-          onNodeDoubleClick={(_, n) => {
-            setEditing(n);
-            setEdgeId(null);
+        {mode === "library" && (
+          <Library
+            cards={matching}
+            board={board}
+            onEdit={openEditor}
+            onFocus={focusCard}
+            onToggle={toggleCard}
+            queryKey={JSON.stringify([filters, query])}
+          />
+        )}
+        <div
+          className="flow-surface"
+          style={{
+            visibility: mode === "canvas" ? "visible" : "hidden",
+            opacity: mode === "canvas" ? 1 : 0,
+            pointerEvents: mode === "canvas" ? "auto" : "none",
           }}
-          onEdgeClick={(_, e) => {
-            setEdgeId(e.id);
-            setConnectionLabel(String(e.label || ""));
-            setEditing(null);
-          }}
-          fitView
-          fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
-          minZoom={0.2}
-          maxZoom={2}
-          deleteKeyCode={["Backspace", "Delete"]}
+          aria-hidden={mode !== "canvas"}
+          inert={mode !== "canvas"}
         >
-          <Background color="#d4d4d2" gap={22} size={1.2} />
-          <Controls showInteractive={false} />
-        </ReactFlow>
-        {!board.nodes.length && (
+          <ReactFlow
+            nodes={visibleNodes}
+            edges={visibleEdges}
+            nodeTypes={nodeTypes}
+            onNodesChange={(changes) =>
+              (changes.every(
+                (c) =>
+                  c.type === "dimensions" ||
+                  c.type === "select" ||
+                  (c.type === "position" && c.dragging),
+              )
+                ? transient
+                : setBoard)((b) => ({
+                ...b,
+                nodes: applyNodeChanges(changes, b.nodes),
+              }))
+            }
+            onEdgesChange={(changes) =>
+              setBoard((b) => ({
+                ...b,
+                edges: applyEdgeChanges(changes, b.edges),
+              }))
+            }
+            onNodeDragStart={begin}
+            onNodeDragStop={end}
+            onMoveEnd={(_, viewport) => transient((b) => ({ ...b, viewport }))}
+            defaultViewport={board.viewport}
+            onlyRenderVisibleElements
+            onConnect={connect}
+            isValidConnection={(c) => c.source !== c.target}
+            onNodeDoubleClick={(_, n) => {
+              openEditor(n);
+            }}
+            onEdgeClick={(_, e) => {
+              setEdgeId(e.id);
+              setConnectionLabel(String(e.label || ""));
+              setEditing(null);
+            }}
+            fitView={!board.viewport}
+            fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
+            minZoom={0.2}
+            maxZoom={2}
+            deleteKeyCode={["Backspace", "Delete"]}
+          >
+            <Background color="#d4d4d2" gap={22} size={1.2} />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </div>
+        {mode === "canvas" && filtered.length > 250 && (
+          <div className="graph-limit" role="status">
+            Showing 250 of {filtered.length} cards. Narrow the trail or use
+            Library to find any card.
+          </div>
+        )}
+        {mode === "canvas" &&
+          board.nodes.length > 0 &&
+          filtered.length === 0 && (
+            <div className="filtered-empty">
+              No cards match these filters.{" "}
+              <button onClick={() => setFilters(defaultFilters)}>
+                Reset filters
+              </button>
+            </div>
+          )}
+        {mode === "canvas" && !board.nodes.length && (
           <div className="empty-state">
             <div className="empty-art">
               ✳<span>↗</span>
@@ -478,7 +663,7 @@ function Workspace({
                 ? "Edit your idea"
                 : "A new rabbit hole"}
             </h2>
-            <button aria-label="Close editor" onClick={() => setEditing(null)}>
+            <button aria-label="Close editor" onClick={closeEditor}>
               <X />
             </button>
           </div>
@@ -530,6 +715,45 @@ function Workspace({
                 rows={6}
               />
             </label>
+            <fieldset className="card-options">
+              <legend>Reading status</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  name="readLater"
+                  defaultChecked={!!editing.data.readLater}
+                />
+                Read later
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="archived"
+                  defaultChecked={!!editing.data.archived}
+                />
+                Archived
+              </label>
+            </fieldset>
+            {!!board.trails?.length && (
+              <fieldset className="card-options">
+                <legend>Trails</legend>
+                {board.trails.map((t) => (
+                  <label key={t.id}>
+                    <input
+                      type="checkbox"
+                      name="trail"
+                      value={t.id}
+                      defaultChecked={
+                        t.itemIds.includes(editing.id) ||
+                        (!board.nodes.some((n) => n.id === editing.id) &&
+                          t.id === filters.trailId)
+                      }
+                    />
+                    {t.name}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <button className="primary" type="submit">
               Save idea <ArrowUpRight size={18} />
             </button>

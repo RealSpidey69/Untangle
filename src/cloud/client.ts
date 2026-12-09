@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { parseBoard, type Board } from "../model";
+import { parseBoard, boardText, type Board } from "../model";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const supabase = url && key ? createClient(url, key) : null;
@@ -18,12 +18,7 @@ export type Snapshot = {
   metadata: Record<string, Metadata>;
 };
 export type CloudConnection = { userId: string; snapshot: Snapshot };
-export function boardText(board: Board) {
-  const clean = parseBoard(JSON.stringify(board));
-  clean.nodes.sort((a, b) => a.id.localeCompare(b.id));
-  clean.edges.sort((a, b) => a.id.localeCompare(b.id));
-  return JSON.stringify(clean);
-}
+export { boardText } from "../model";
 export async function readBoard(id: string): Promise<Snapshot> {
   if (!supabase) throw new Error("Cloud is not configured");
   const { data, error } = await supabase.rpc("read_board", { p_workspace: id });

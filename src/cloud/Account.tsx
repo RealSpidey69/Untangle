@@ -1,7 +1,12 @@
 /* oxlint-disable react/set-state-in-effect -- Auth subscription changes the external workspace being loaded. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { openWorkspace, supabase, type CloudConnection } from "./client";
+import {
+  openWorkspace,
+  readBoard,
+  supabase,
+  type CloudConnection,
+} from "./client";
 export function Account({
   children,
 }: {
@@ -17,6 +22,26 @@ export function Account({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(!!supabase);
   const [failed, setFailed] = useState(false);
+  const [workspaces, setWorkspaces] = useState<
+    { id: string; name: string; role: string }[]
+  >([]);
+  async function refreshWorkspaces() {
+    const { data, error } = await supabase!.rpc("list_workspaces");
+    if (error) setMessage(error.message);
+    else setWorkspaces(data || []);
+  }
+  async function switchWorkspace(id: string) {
+    setBusy(true);
+    try {
+      const snapshot = await readBoard(id);
+      setCloud({ userId: session!.user.id, snapshot, selection: Date.now() });
+      setOpen(false);
+    } catch {
+      setMessage("Could not open that workspace. Check your access.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const generation = useRef(0);
   useEffect(() => {
     if (!supabase) return;
@@ -145,7 +170,13 @@ export function Account({
     }
   }
   const controls = (
-    <button className="account-button" onClick={() => setOpen(true)}>
+    <button
+      className="account-button"
+      onClick={() => {
+        setOpen(true);
+        if (session) void refreshWorkspaces();
+      }}
+    >
       {cloud ? "Account" : "Cloud sync"}
     </button>
   );
@@ -193,6 +224,48 @@ export function Account({
             ) : session ? (
               <>
                 <p>{session.user.email}</p>
+                <h3>Workspaces</h3>
+                <p>Switching preserves unsynced edits in this browser.</p>
+                {workspaces.map((w) => (
+                  <button
+                    disabled={busy}
+                    key={w.id}
+                    onClick={() => void switchWorkspace(w.id)}
+                  >
+                    {w.name} · {w.role}
+                  </button>
+                ))}
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setBusy(true);
+                    const token = String(
+                      new FormData(event.currentTarget).get("token"),
+                    ).trim();
+                    const { data, error } = await supabase!.rpc(
+                      "accept_workspace_invite",
+                      { p_token: token },
+                    );
+                    if (error) {
+                      setMessage(error.message);
+                      setBusy(false);
+                    } else await switchWorkspace(data);
+                  }}
+                >
+                  <label>
+                    Invitation code
+                    <input
+                      name="token"
+                      required
+                      placeholder="Paste an invitation code"
+                    />
+                  </label>
+                  <button disabled={busy}>Join workspace</button>
+                  <p>
+                    Sign in with the verified email address the invitation was
+                    sent to.
+                  </p>
+                </form>
                 <p>
                   Your private cloud canvas syncs across devices. Your original
                   browser canvas stays separate.

@@ -1,6 +1,6 @@
 /* oxlint-disable react/set-state-in-effect -- Synchronizes local and remote repositories and their status. */
 import { useBoardHistory } from "../research/history";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyBoard, parseBoard, storageKey, type Board } from "../model";
 import {
   boardText,
@@ -24,7 +24,7 @@ function initialize(cloud?: CloudConnection) {
         revision: 0,
         pending: null,
       };
-    if (raw) {
+    if (raw && cloud.snapshot.role !== "viewer") {
       const draft = JSON.parse(raw) as Draft;
       const board = parseBoard(JSON.stringify(draft.board));
       if (!Number.isSafeInteger(draft.revision) || draft.revision < 0)
@@ -60,7 +60,16 @@ function initialize(cloud?: CloudConnection) {
 export function useBoard(cloud?: CloudConnection) {
   const [initial] = useState(() => initialize(cloud));
   const history = useBoardHistory(initial.board);
-  const { board, setBoard, replaceBoard } = history;
+  const { board, replaceBoard, setBoard: changeBoard } = history;
+  const [role, setRole] = useState(cloud?.snapshot.role || "owner");
+  const [revoked, setRevoked] = useState(false);
+  const readOnly = role === "viewer" || revoked;
+  const setBoard = useCallback<typeof history.setBoard>(
+    (value) => {
+      if (!readOnly) changeBoard(value);
+    },
+    [readOnly, changeBoard],
+  );
   const [error, setError] = useState(initial.error);
   const [canSave, setCanSave] = useState(!initial.blocked);
   const [conflict, setConflict] = useState(initial.conflict);
@@ -100,7 +109,7 @@ export function useBoard(cloud?: CloudConnection) {
     };
   }, []);
   useEffect(() => {
-    if (!canSave) return;
+    if (!canSave || readOnly) return;
     if (!cloud) {
       try {
         localStorage.setItem(storageKey, text);
@@ -178,6 +187,12 @@ export function useBoard(cloud?: CloudConnection) {
           setError(
             "This canvas changed on another device. Export your edits, then load the cloud version or explicitly replace it.",
           );
+        } else if ((e as { code?: string }).code === "42501") {
+          setRole("viewer");
+          setSyncFailed(true);
+          setError(
+            "Your editing access changed. Local edits are preserved; reopen the workspace from Account.",
+          );
         } else {
           setSyncFailed(true);
           setStatus("Sync paused — retry when connected");
@@ -191,25 +206,19 @@ export function useBoard(cloud?: CloudConnection) {
       }
     }, 600);
     return () => clearTimeout(timer);
-  }, [text, canSave, cloud, conflict, retry, syncFailed, draftKey]);
+  }, [text, canSave, cloud, conflict, retry, syncFailed, draftKey, readOnly]);
   useEffect(() => {
     if (!cloud) return;
     let canceled = false;
     const timer = setInterval(async () => {
-      if (
-        busy.current ||
-        conflictRef.current ||
-        !canSaveRef.current ||
-        pending.current ||
-        boardText(current.current) !== base.current.text
-      )
-        return;
       const before = base.current.text;
       try {
         const remote = await readBoard(cloud.snapshot.workspaceId);
+        if (!canceled) setRole(remote.role || "owner");
         if (
           canceled ||
           busy.current ||
+          !canSaveRef.current ||
           conflictRef.current ||
           pending.current ||
           boardText(current.current) !== before
@@ -223,7 +232,9 @@ export function useBoard(cloud?: CloudConnection) {
         if (boardText(current.current) !== boardText(remote.board))
           replaceBoard(remote.board);
         setStatus("Saved to cloud");
-      } catch {
+      } catch (e) {
+        if (!canceled && (e as { code?: string }).code === "42501")
+          setRevoked(true);
         if (!canceled)
           setStatus("Cloud unavailable — edits will be kept locally");
       }
@@ -234,7 +245,7 @@ export function useBoard(cloud?: CloudConnection) {
     };
   }, [cloud, replaceBoard]);
   async function resolveConflict(replace: boolean) {
-    if (!cloud || busy.current) return;
+    if (!cloud || busy.current || (replace && readOnly)) return;
     if (
       !window.confirm(
         replace
@@ -270,6 +281,16 @@ export function useBoard(cloud?: CloudConnection) {
   }
   return {
     ...history,
+    transient: readOnly
+      ? ((() => {}) as typeof history.transient)
+      : history.transient,
+    undo: readOnly ? () => {} : history.undo,
+    redo: readOnly ? () => {} : history.redo,
+    canUndo: !readOnly && history.canUndo,
+    canRedo: !readOnly && history.canRedo,
+    role,
+    readOnly,
+    revoked,
     board,
     setBoard,
     error,

@@ -6,6 +6,10 @@ function backend() {
   const state = {
     board: structuredClone(empty) as any,
     revision: 0,
+    role: "owner",
+    revoked: false,
+    aiEnabled: false,
+    comments: [] as any[],
     failNext: false,
     failUploadNext: false,
     failPreviewReadNext: false,
@@ -142,13 +146,66 @@ function backend() {
         return reply({ Key: path, Id: crypto.randomUUID() });
       }
       if (path.endsWith("/ensure_workspace")) return reply("workspace-one");
-      if (path.endsWith("/read_board"))
+      if (path.endsWith("/list_workspaces"))
+        return reply([
+          { id: "workspace-one", name: "Shared research", role: state.role },
+          { id: "workspace-two", name: "Second workspace", role: "viewer" },
+        ]);
+      if (path.endsWith("/accept_workspace_invite"))
+        return reply("workspace-two");
+      if (path.endsWith("/list_workspace_people"))
+        return reply({ members: [], invites: [] });
+      if (path.endsWith("/workspace_health"))
         return reply({
-          workspaceId: "workspace-one",
+          aiRequestsToday: 0,
+          aiDailyLimit: 10,
+          pendingMetadata: 0,
+          failedMetadata: 0,
+        });
+      if (path.endsWith("/workspace_comments")) return reply(state.comments);
+      if (path.endsWith("/workspace_events")) return reply([]);
+      if (path.endsWith("/add_workspace_comment")) {
+        state.comments.push({
+          id: crypto.randomUUID(),
+          author_id: user.id,
+          item_id: body.p_item,
+          body: body.p_body,
+          created_at: new Date().toISOString(),
+        });
+        return reply(state.comments.at(-1).id);
+      }
+      if (path.endsWith("/set_workspace_ai")) {
+        state.aiEnabled = body.p_enabled;
+        return reply(null);
+      }
+      if (path.endsWith("/create_workspace_invite"))
+        return reply({ token: "50000000-0000-0000-0000-000000000005" });
+      if (path.endsWith("/discovery"))
+        return reply({
+          count: state.board.nodes.length,
+          remaining: 9,
+          suggestions: {
+            tags: [{ itemId: state.board.nodes[0].id, tag: "discovered" }],
+            connections: [],
+          },
+          matches: [],
+        });
+      if (path.endsWith("/read_board")) {
+        if (state.revoked)
+          return reply({ code: "42501", message: "Workspace not found" }, 403);
+        return reply({
+          role: body.p_workspace === "workspace-two" ? "viewer" : state.role,
+          name:
+            body.p_workspace === "workspace-two"
+              ? "Second workspace"
+              : "Shared research",
+          aiEnabled: state.aiEnabled,
+          workspaceId: body.p_workspace,
           revision: state.revision,
           board: state.board,
           metadata: state.metadata,
         });
+      }
       if (path.endsWith("/save_board")) {
         if (state.failNext) {
           state.failNext = false;
@@ -508,4 +565,85 @@ test("a preview inventory refresh failure never deletes a completed upload", asy
   await expect(page.getByText(/Preview storage is unavailable/)).toBeVisible();
   expect(api.state.objects.size).toBe(1);
   expect(api.state.assets[0].state).toBe("ready");
+});
+
+test("owner invites, comments and reviews AI tags before applying", async ({
+  page,
+  context,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await note(page, "Collective ideas");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Share & discover" }).click();
+  const panel = page.getByRole("dialog", { name: "Share and discover" });
+  await panel.getByLabel("Email", { exact: true }).fill("friend@example.com");
+  await panel.getByRole("button", { name: "Create invitation" }).click();
+  await expect(panel.getByLabel(/Invitation code/)).toHaveValue(
+    "50000000-0000-0000-0000-000000000005",
+  );
+  await panel
+    .getByLabel("Comment", { exact: true })
+    .fill("Let's follow this trail.");
+  await panel.getByRole("button", { name: "Add comment", exact: true }).click();
+  await expect(
+    panel.getByText("Let's follow this trail.", { exact: true }),
+  ).toBeVisible();
+  await panel.getByLabel("Allow AI for this workspace").check();
+  await panel
+    .getByRole("button", { name: "Suggest tags and connections" })
+    .click();
+  await expect(panel.getByRole("button", { name: "Apply tag" })).toBeVisible();
+  expect(api.state.board.nodes[0].data.tags).not.toContain("discovered");
+  await panel.getByRole("button", { name: "Apply tag" }).click();
+  await expect
+    .poll(() => api.state.board.nodes[0].data.tags)
+    .toContain("discovered");
+  await panel.getByLabel("Close sharing").click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect
+    .poll(() => api.state.board.nodes[0].data.tags)
+    .not.toContain("discovered");
+});
+test("viewer controls prevent changes, switching remounts the workspace, and revocation hides it", async ({
+  page,
+  context,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await note(page, "Shared thought");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Second workspace · viewer" }).click();
+  await expect(page.locator(".workspace-name")).toContainText(
+    "Second workspace",
+  );
+  await expect(
+    page.getByRole("button", { name: "Side note", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Import backup", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Edit Shared thought", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Archive", exact: true }),
+  ).toBeDisabled();
+  const revision = api.state.revision;
+  await page.keyboard.press("Control+z");
+  expect(api.state.revision).toBe(revision);
+  api.state.revoked = true;
+  await expect(
+    page.getByText("Workspace access was removed. Open another workspace."),
+  ).toBeVisible({ timeout: 10000 });
+  await expect(
+    page.getByRole("heading", { name: "Shared thought" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Account", exact: true }),
+  ).toBeVisible();
 });

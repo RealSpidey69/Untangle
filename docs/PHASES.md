@@ -43,15 +43,15 @@ Acceptance: users can resume a trail, navigate relationships without a pointer, 
 
 Acceptance: save a page without copying its URL, and import an existing library without silent data loss. See [Capture and portability](CAPTURE_AND_PORTABILITY.md) for extension installation, duplicate review, private previews, portable archives and deployment requirements.
 
-## Phase 5 — Optional discovery and collaboration (planned)
+## Phase 5 — Optional discovery and collaboration (implemented; requires service configuration)
 
 - Semantic search and user-approved tag/connection suggestions.
 - Private-by-default workspace invitations and explicit roles.
 - Shared trails, comments, change history, and collaborative conflict handling.
 - Service monitoring, rate limits, usage budgets, and production rollout.
 
-Acceptance: suggested connections never silently change research; sharing grants only the intended access.
+Acceptance: suggested connections never silently change research; sharing grants only the intended access. SQL permission tests, provider-stub tests and browser flows verify these boundaries. See [Collaboration and discovery](COLLABORATION.md) and the [Production rollout](PRODUCTION.md) runbook.
 
 ## Release order
 
-Phases 1–4 are implemented. Apply the storage migration and redeploy account deletion for private preview support. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.
+Phases 1–5 are implemented in code. Apply all migrations in order, deploy the Edge Functions and configure the optional AI provider before enabling cloud discovery. Production provisioning and a live-provider smoke test require operator credentials and are not performed by this implementation.

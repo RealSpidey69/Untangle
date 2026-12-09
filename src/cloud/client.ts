@@ -12,12 +12,19 @@ export type Metadata = {
   error?: string;
 };
 export type Snapshot = {
+  role?: "owner" | "editor" | "viewer";
+  name?: string;
+  aiEnabled?: boolean;
   workspaceId: string;
   revision: number;
   board: Board;
   metadata: Record<string, Metadata>;
 };
-export type CloudConnection = { userId: string; snapshot: Snapshot };
+export type CloudConnection = {
+  selection?: number;
+  userId: string;
+  snapshot: Snapshot;
+};
 export { boardText } from "../model";
 export async function readBoard(id: string): Promise<Snapshot> {
   if (!supabase) throw new Error("Cloud is not configured");

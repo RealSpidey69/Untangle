@@ -3,3 +3,7 @@ project_id = "untangle"
 [functions.delete-account]
 # The handler verifies the bearer token using auth.getUser before deleting anything.
 verify_jwt = false
+
+[functions.discovery]
+# Handler validates the bearer token with auth.getUser and reads through RLS/RPCs.
+verify_jwt = false

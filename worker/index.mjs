@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { fetchMetadata } from "./fetch-metadata.mjs";
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
@@ -17,6 +18,10 @@ while (!stopping) {
   try {
     const { data, error } = await client.rpc("claim_metadata_job");
     if (error) throw error;
+    await writeFile(
+      process.env.WORKER_HEARTBEAT_FILE || "/tmp/untangle-worker-heartbeat",
+      new Date().toISOString(),
+    );
     const job = data?.[0];
     if (!job) {
       await new Promise((r) => setTimeout(r, 2000));
@@ -45,7 +50,9 @@ while (!stopping) {
       }),
     );
   } catch {
-    console.error("Metadata worker request failed; retrying in 5 seconds");
+    console.error(
+      JSON.stringify({ event: "metadata_worker_error", retrySeconds: 5 }),
+    );
     await new Promise((r) => setTimeout(r, 5000));
   }
 }

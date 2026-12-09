@@ -7,6 +7,7 @@ import {
   type Viewport,
 } from "./types";
 export function ResearchTools({
+  readOnly = false,
   board,
   setBoard,
   filters,
@@ -21,6 +22,7 @@ export function ResearchTools({
   loadView,
   onError,
 }: {
+  readOnly?: boolean;
   board: Board;
   setBoard: Dispatch<SetStateAction<Board>>;
   filters: Filters;
@@ -194,7 +196,9 @@ export function ResearchTools({
               New trail name
               <input name="name" maxLength={100} required />
             </label>
-            <button className="primary">Create trail</button>
+            <button disabled={readOnly} className="primary">
+              Create trail
+            </button>
           </form>
           {selectedTrail && (
             <form
@@ -222,9 +226,10 @@ export function ResearchTools({
                   required
                 />
               </label>
-              <button>Rename trail</button>
+              <button disabled={readOnly}>Rename trail</button>
               <button
                 type="button"
+                disabled={readOnly}
                 className="delete-button"
                 onClick={() => {
                   setBoard((b) => ({
@@ -272,7 +277,9 @@ export function ResearchTools({
               View name
               <input name="name" maxLength={100} required />
             </label>
-            <button className="primary">Save current view</button>
+            <button disabled={readOnly} className="primary">
+              Save current view
+            </button>
           </form>
           <ul className="saved-views">
             {board.views?.map((view) => (
@@ -286,6 +293,7 @@ export function ResearchTools({
                   {view.name}
                 </button>
                 <button
+                  disabled={readOnly}
                   aria-label={`Delete view ${view.name}`}
                   onClick={() =>
                     setBoard((b) => ({
@@ -382,7 +390,10 @@ export function ResearchTools({
               Relationship
               <input name="label" defaultValue="related" maxLength={80} />
             </label>
-            <button className="primary" disabled={board.nodes.length < 2}>
+            <button
+              className="primary"
+              disabled={readOnly || board.nodes.length < 2}
+            >
               Create connection
             </button>
           </form>
@@ -415,9 +426,10 @@ export function ResearchTools({
                   maxLength={80}
                 />
               </label>
-              <button>Update relationship</button>
+              <button disabled={readOnly}>Update relationship</button>
               <button
                 type="button"
+                disabled={readOnly}
                 className="delete-button"
                 onClick={() =>
                   setBoard((b) => ({
@@ -450,6 +462,7 @@ export function ResearchTools({
   );
 }
 export function Library({
+  readOnly = false,
   cards,
   board,
   onEdit,
@@ -458,6 +471,7 @@ export function Library({
   queryKey,
 }: {
   cards: Card[];
+  readOnly?: boolean;
   board: Board;
   onEdit: (card: Card) => void;
   onFocus: (id: string) => void;
@@ -511,18 +525,23 @@ export function Library({
             </div>
             <div className="library-actions">
               <button
+                disabled={readOnly}
                 onClick={() => onEdit(n)}
                 aria-label={`Edit ${n.data.title}`}
               >
                 Edit
               </button>
               <button
+                disabled={readOnly}
                 aria-pressed={!!n.data.readLater}
                 onClick={() => onToggle(n.id, "readLater")}
               >
                 {n.data.readLater ? "Mark as read" : "Read later"}
               </button>
-              <button onClick={() => onToggle(n.id, "archived")}>
+              <button
+                disabled={readOnly}
+                onClick={() => onToggle(n.id, "archived")}
+              >
                 {n.data.archived ? "Unarchive" : "Archive"}
               </button>
               <button onClick={() => onFocus(n.id)}>Explore connections</button>

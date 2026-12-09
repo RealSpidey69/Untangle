@@ -40,6 +40,7 @@ import { filterCards, matchesQuery } from "./research/graph";
 import { defaultFilters, type SavedView } from "./research/types";
 import { CaptureTools, PreviewUpload } from "./capture/CaptureTools";
 import { usePreviews } from "./capture/previews";
+import { Collaboration } from "./collaboration/Collaboration";
 import { Backups } from "./cloud/Backups";
 import { Account } from "./cloud/Account";
 import { useBoard } from "./cloud/useBoard";
@@ -141,6 +142,9 @@ function Workspace({
 }) {
   const {
     board,
+    readOnly,
+    role,
+    revoked,
     setBoard,
     error,
     setError,
@@ -165,6 +169,7 @@ function Workspace({
   const [mode, setMode] = useState<"canvas" | "library">("canvas");
   const editorOrigin = useRef<HTMLElement | null>(null);
   function openEditor(card: Card) {
+    if (readOnly) return;
     editorOrigin.current = document.activeElement as HTMLElement;
     setEditing(card);
     setEdgeId(null);
@@ -431,6 +436,13 @@ function Workspace({
   const visibleEdges = board.edges.filter(
     (e) => visibleIds.has(e.source) && visibleIds.has(e.target),
   );
+  if (revoked)
+    return (
+      <div className="cloud-loading">
+        <p>Workspace access was removed. Open another workspace.</p>
+        {accountControls}
+      </div>
+    );
   return (
     <div className="app-shell">
       <header>
@@ -440,23 +452,36 @@ function Workspace({
         </a>
         <span className="header-divider" />
         <span className="workspace-name">
-          My rabbit hole <span>PERSONAL SPACE</span>
+          {cloud?.snapshot.name || "My rabbit hole"}{" "}
+          <span>{cloud ? role.toUpperCase() : "PERSONAL SPACE"}</span>
         </span>
         <div className="header-actions">
           {accountControls}
-          <CaptureTools
-            board={board}
-            setBoard={setBoard}
-            cloud={cloud}
-            previews={previews}
-          />
           {cloud && (
+            <Collaboration
+              onFocus={focusCard}
+              cloud={cloud}
+              board={board}
+              setBoard={setBoard}
+              role={role}
+            />
+          )}
+          {!readOnly && (
+            <CaptureTools
+              canManagePreviews={role === "owner"}
+              board={board}
+              setBoard={setBoard}
+              cloud={cloud}
+              previews={previews}
+            />
+          )}
+          {cloud && !readOnly && (
             <Backups
               workspaceId={cloud.snapshot.workspaceId}
               onRestore={setBoard}
             />
           )}
-          {cloud && (
+          {cloud && !readOnly && (
             <button className="account-button" onClick={copyLocal}>
               Copy local canvas
             </button>
@@ -476,6 +501,7 @@ function Workspace({
           <button
             className="icon-button"
             onClick={() => fileInput.current?.click()}
+            disabled={readOnly}
             title="Import backup"
             aria-label="Import backup"
           >
@@ -506,6 +532,7 @@ function Workspace({
         </label>
       </div>
       <ResearchTools
+        readOnly={readOnly}
         board={board}
         setBoard={setBoard}
         filters={filters}
@@ -523,6 +550,7 @@ function Workspace({
       <main aria-label="Research canvas">
         {mode === "library" && (
           <Library
+            readOnly={readOnly}
             cards={matching}
             board={board}
             onEdit={openEditor}
@@ -542,6 +570,8 @@ function Workspace({
           inert={mode !== "canvas"}
         >
           <ReactFlow
+            nodesDraggable={!readOnly}
+            nodesConnectable={!readOnly}
             nodes={visibleNodes}
             edges={visibleEdges}
             nodeTypes={nodeTypes}
@@ -583,7 +613,7 @@ function Workspace({
             fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
             minZoom={0.2}
             maxZoom={2}
-            deleteKeyCode={["Backspace", "Delete"]}
+            deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
           >
             <Background color="#d4d4d2" gap={22} size={1.2} />
             <Controls showInteractive={false} />
@@ -621,11 +651,16 @@ function Workspace({
               <br />
               and the connections in between.
             </p>
-            <button className="primary" onClick={() => create("bookmark")}>
+            <button
+              disabled={readOnly}
+              className="primary"
+              onClick={() => create("bookmark")}
+            >
               <Plus size={18} />
               Save your first link
             </button>
             <button
+              disabled={readOnly}
               className="text-button"
               onClick={() => {
                 setBoard(exampleBoard);
@@ -645,12 +680,12 @@ function Workspace({
         </span>
       </div>
       <nav className="dock" aria-label="Add to canvas">
-        <button onClick={() => create("bookmark")}>
+        <button disabled={readOnly} onClick={() => create("bookmark")}>
           <Plus size={19} />
           <span>Save link</span>
         </button>
         <span className="dock-divider" />
-        <button onClick={() => create("note")}>
+        <button disabled={readOnly} onClick={() => create("note")}>
           <StickyNote size={18} />
           <span>Side note</span>
         </button>
@@ -670,7 +705,10 @@ function Workspace({
               <button onClick={() => void resolveConflict(false)}>
                 Load cloud version
               </button>
-              <button onClick={() => void resolveConflict(true)}>
+              <button
+                disabled={readOnly}
+                onClick={() => void resolveConflict(true)}
+              >
                 Replace cloud with my edits
               </button>
             </>
@@ -687,7 +725,7 @@ function Workspace({
           </button>
         </div>
       )}
-      {editing && (
+      {editing && !readOnly && (
         <aside className="editor" aria-label="Card editor">
           <div className="editor-heading">
             <h2>
@@ -701,6 +739,7 @@ function Workspace({
           </div>
           {board.nodes.some((n) => n.id === editing.id) && (
             <PreviewUpload
+              canManagePreviews={role === "owner"}
               itemId={editing.id}
               cloud={cloud}
               previews={previews}
@@ -810,7 +849,7 @@ function Workspace({
           </form>
         </aside>
       )}
-      {edgeId && (
+      {edgeId && !readOnly && (
         <aside className="edge-editor" aria-label="Connection editor">
           <button
             className="close-edge"
@@ -873,7 +912,11 @@ export default function App() {
         <Account>
           {(cloud, controls) => (
             <Workspace
-              key={cloud?.userId || "local"}
+              key={
+                cloud
+                  ? `${cloud.userId}:${cloud.snapshot.workspaceId}:${cloud.selection || 0}`
+                  : "local"
+              }
               cloud={cloud}
               accountControls={controls}
             />

@@ -70,6 +70,7 @@ function remap(board: Board, images: PortableImage[]) {
   };
 }
 export function CaptureTools({
+  canManagePreviews = true,
   board,
   setBoard,
   cloud,
@@ -77,6 +78,7 @@ export function CaptureTools({
 }: {
   board: Board;
   setBoard: Dispatch<SetStateAction<Board>>;
+  canManagePreviews?: boolean;
   cloud?: CloudConnection;
   previews: Previews;
 }) {
@@ -180,6 +182,10 @@ export function CaptureTools({
     try {
       if (file.size > 65_000_000) throw new Error("Archive exceeds 65 MB.");
       const parsed = readPortable(new Uint8Array(await file.arrayBuffer()));
+      if (parsed.images.length && !canManagePreviews)
+        throw new Error(
+          "Only the workspace owner can restore images. Use a graph-only JSON backup.",
+        );
       if (parsed.images.length && !cloud)
         throw new Error(
           "This archive contains private previews. Sign in before importing it, or use a graph-only JSON backup.",
@@ -435,7 +441,7 @@ export function CaptureTools({
               Retry {pendingImages.length} image uploads
             </button>
           )}
-          {cloud && (
+          {cloud && canManagePreviews && (
             <section>
               <h3>Private image previews</h3>
               <p>
@@ -510,12 +516,14 @@ export function CaptureTools({
   );
 }
 export function PreviewUpload({
+  canManagePreviews = true,
   itemId,
   cloud,
   previews,
   onError,
 }: {
   itemId: string;
+  canManagePreviews?: boolean;
   cloud?: CloudConnection;
   previews: Previews;
   onError: (message: string) => void;
@@ -523,6 +531,8 @@ export function PreviewUpload({
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const asset = previews.assets.find((a) => a.item_id === itemId);
+  if (!canManagePreviews)
+    return <p>Image previews are managed by the workspace owner.</p>;
   return (
     <div className="preview-upload">
       <p>
@@ -530,7 +540,7 @@ export function PreviewUpload({
           ? "Optional private image · PNG, JPEG or WebP · 2 MiB maximum"
           : "Sign in to attach an optional private image preview."}
       </p>
-      {cloud && (
+      {cloud && canManagePreviews && (
         <>
           <button
             type="button"

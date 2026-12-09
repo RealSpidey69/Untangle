@@ -18,6 +18,9 @@ A white dotted canvas for bookmarks, emoji, tags, side notes, and connected idea
 - Undo/redo and keyboard-accessible editing and connection forms.
 - Chromium extension capture, browser HTML import with duplicate review, and portable ZIP backups.
 - Optional private image previews with enforced reservation quotas and cleanup controls.
+- Private workspace invitations with owner/editor/viewer roles, comments and activity history.
+- Opt-in semantic search and AI suggestions with explicit approval and bounded request budgets.
+- Deployment containers, worker health checks and a production rollout runbook.
 - Mobile editing, reduced-motion support, build checks, database tests, browser tests and CI.
 
 ## Run locally
@@ -56,10 +59,12 @@ Local-mode data is scoped to this browser and origin under `untangle.board.v1`. 
 
 JSON import validates the schema and HTTP(S) links, replaces the canvas after confirmation, and is limited to 10 MB / 3,000 cards / 10,000 edges. Those are input limits, not performance guarantees; keep current canvases to a few hundred cards. Cloud validation also limits field lengths and tags. Metadata fetching uses no login cookies, executes no scripts, and may fail for protected pages without losing bookmarks.
 
-Google Fonts supplies optional typefaces with system fallbacks. Self-host fonts for a fully offline deployment. The library and Connections panel provide keyboard alternatives to graph manipulation. Collaboration and semantic search remain planned.
+Google Fonts supplies optional typefaces with system fallbacks. Self-host fonts for a fully offline deployment. The library and Connections panel provide keyboard alternatives to graph manipulation. Collaboration and semantic search require the Phase 5 migration and optional discovery function configuration.
 
 See [implementation phases](docs/PHASES.md), [system architecture](docs/ARCHITECTURE.md), and [cloud setup](docs/CLOUD_SETUP.md).
 
 For Phase 3 controls, upgrade instructions and performance results, see [Research tools](docs/RESEARCH_TOOLS.md). Existing Supabase installations must apply the new migration before using this frontend.
 
 Phase 4 instructions: [Capture and portability](docs/CAPTURE_AND_PORTABILITY.md). The extension source is in `extension/`; builds include `dist/untangle-extension.zip`. Private previews require the storage migration and redeployment of the account deletion function.
+
+Phase 5 instructions: [Collaboration and discovery](docs/COLLABORATION.md), including role boundaries and AI data handling. See [Production rollout](docs/PRODUCTION.md) for deployment, monitoring, staging checks and recovery.

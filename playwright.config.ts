@@ -10,7 +10,8 @@ export default defineConfig({
       : {},
   },
   webServer: {
-    command: "npm run dev -- --host 0.0.0.0 --port 3000 --strictPort",
+    command:
+      "npm run dev -- --host 0.0.0.0 --port 3000 --strictPort --bypass-lock",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
   },

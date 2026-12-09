@@ -34,14 +34,14 @@ Acceptance: two devices see the same authorized data; one user's data is inacces
 
 Acceptance: users can resume a trail, navigate relationships without a pointer, recover accidental changes, and retrieve specific links easily. See [Research tools](RESEARCH_TOOLS.md) for controls, migration steps and measured performance.
 
-## Phase 4 — Capture and portability (planned)
+## Phase 4 — Capture and portability (implemented; cloud previews require migration)
 
 - Browser extension using activeTab permission for explicit saves.
 - Browser bookmark HTML import with duplicate review.
 - Optional screenshots/previews in object storage, with storage quotas.
 - Versioned migration and export compatibility tests.
 
-Acceptance: save a page without copying its URL, and import an existing library without silent data loss.
+Acceptance: save a page without copying its URL, and import an existing library without silent data loss. See [Capture and portability](CAPTURE_AND_PORTABILITY.md) for extension installation, duplicate review, private previews, portable archives and deployment requirements.
 
 ## Phase 5 — Optional discovery and collaboration (planned)
 
@@ -54,4 +54,4 @@ Acceptance: suggested connections never silently change research; sharing grants
 
 ## Release order
 
-Phases 1–3 are implemented. Apply the research migration to configured cloud deployments; Phase 4 can build on the current library. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.
+Phases 1–4 are implemented. Apply the storage migration and redeploy account deletion for private preview support. AI and collaboration follow only after retrieval and data reliability are proven. No deployment or paid backend is provisioned by Phase 1.

@@ -52,3 +52,45 @@ test("account deletion requires the configured origin and verified token, ignori
   );
   assert.deepEqual(deleted, ["self"]);
 });
+
+test("account deletion cleans owned storage first and stops if cleanup fails", async () => {
+  const calls = [];
+  const admin = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: "self" } }, error: null }),
+      admin: {
+        deleteUser: async (id) => {
+          calls.push(`delete:${id}`);
+          return { error: null };
+        },
+      },
+    },
+  };
+  const request = () =>
+    new Request("https://api.example/delete-account", {
+      method: "POST",
+      headers: {
+        origin: "https://untangle.example",
+        authorization: "Bearer valid",
+      },
+    });
+  const success = deleteAccountHandler({
+    allowedOrigin: "https://untangle.example",
+    admin,
+    cleanup: async (id) => {
+      calls.push(`cleanup:${id}`);
+    },
+  });
+  assert.equal((await success(request())).status, 200);
+  assert.deepEqual(calls, ["cleanup:self", "delete:self"]);
+  calls.length = 0;
+  const failed = deleteAccountHandler({
+    allowedOrigin: "https://untangle.example",
+    admin,
+    cleanup: async () => {
+      throw new Error("Unavailable");
+    },
+  });
+  assert.equal((await failed(request())).status, 503);
+  assert.deepEqual(calls, []);
+});

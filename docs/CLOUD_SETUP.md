@@ -89,3 +89,7 @@ This phase uses whole-board writes and is intended for personal canvases of a fe
 ## Upgrading to Phase 3
 
 Run `npx supabase db push` to apply `202612080002_research.sql` before publishing the updated frontend. No new secrets or worker changes are required. The migration preserves existing items and metadata jobs; old clients cannot overwrite new trail/view state. See [Research tools](RESEARCH_TOOLS.md) for version-2 backup migration and controls.
+
+## Upgrading to Phase 4
+
+Run `npx supabase db push` for `202612090001_previews.sql`, then redeploy `delete-account` so account deletion cleans private Storage objects. No new secrets are needed. See [Capture and portability](CAPTURE_AND_PORTABILITY.md) for quotas, upload recovery and hosted smoke checks.

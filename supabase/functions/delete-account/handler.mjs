@@ -1,4 +1,8 @@
-export function deleteAccountHandler({ allowedOrigin, admin }) {
+export function deleteAccountHandler({
+  allowedOrigin,
+  admin,
+  cleanup = async () => {},
+}) {
   return async (request) => {
     const origin = request.headers.get("origin");
     const headers = {
@@ -26,6 +30,7 @@ export function deleteAccountHandler({ allowedOrigin, admin }) {
           headers,
         });
       // Only the verified token's subject can be deleted, regardless of request body.
+      await cleanup(data.user.id);
       const deletion = await admin.auth.admin.deleteUser(data.user.id);
       return new Response(
         JSON.stringify(

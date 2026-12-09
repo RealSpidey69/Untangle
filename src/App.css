@@ -1019,3 +1019,132 @@ select:focus-visible {
     font-size: 11px;
   }
 }
+.capture-panel {
+  position: absolute;
+  z-index: 15;
+  top: 95px;
+  right: 18px;
+  width: 440px;
+  max-height: calc(100dvh - 115px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #cbd5bc;
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 3px 5px 0 #28302120;
+}
+.capture-panel h2 {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 23px;
+}
+.capture-panel h3 {
+  font-size: 16px;
+  margin-top: 24px;
+}
+.capture-panel p,
+.preview-upload p {
+  font-size: 12px;
+  color: #707b62;
+  line-height: 1.6;
+}
+.capture-panel form {
+  display: grid;
+  gap: 12px;
+}
+.capture-panel label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.capture-panel input,
+.capture-panel textarea {
+  padding: 9px;
+  border: 1px solid #cbd5bc;
+  border-radius: 7px;
+  font: inherit;
+  width: 100%;
+}
+.capture-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.capture-buttons button,
+.preview-row button,
+.preview-upload button {
+  padding: 8px;
+  border: 1px solid #ccd7bd;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.import-review {
+  padding: 0;
+  list-style: none;
+  max-height: 280px;
+  overflow: auto;
+}
+.import-review li {
+  border-top: 1px solid #e0e5d8;
+  padding: 10px 0;
+}
+.import-review label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.import-review input {
+  width: auto;
+  margin-top: 3px;
+}
+.import-review small {
+  display: block;
+  color: #7a856c;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}
+.capture-url {
+  overflow-wrap: anywhere;
+}
+.preview-row {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  margin: 10px 0;
+  font-size: 11px;
+}
+.preview-upload {
+  margin: 14px 0;
+}
+.card-preview {
+  display: block;
+  width: 100%;
+  height: 135px;
+  object-fit: cover;
+  border-radius: 7px;
+  margin-top: 12px;
+}
+@media (max-width: 700px) {
+  .capture-panel {
+    top: 80px;
+    right: 10px;
+    width: calc(100% - 20px);
+    max-height: calc(100dvh - 100px);
+  }
+  .header-actions {
+    gap: 3px;
+  }
+  .header-actions .account-button {
+    max-width: 80px;
+    white-space: normal;
+  }
+}
+.preview-thumb {
+  width: 45px;
+  height: 35px;
+  object-fit: cover;
+  vertical-align: middle;
+  margin-right: 8px;
+  border-radius: 5px;
+}

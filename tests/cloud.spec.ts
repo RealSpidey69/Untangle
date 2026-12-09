@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+const previewPng = readFileSync("tests/fixtures/preview.png");
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 const empty = { version: 1, nodes: [], edges: [] };
 function backend() {
@@ -5,6 +7,11 @@ function backend() {
     board: structuredClone(empty) as any,
     revision: 0,
     failNext: false,
+    failUploadNext: false,
+    failPreviewReadNext: false,
+    failRefreshAfterComplete: false,
+    assets: [] as any[],
+    objects: new Map<string, Buffer>(),
     commits: new Map<string, number>(),
     backups: [] as any[],
     metadata: {} as Record<string, unknown>,
@@ -36,7 +43,12 @@ function backend() {
     await context.route("http://supabase.test/**", async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
-      const body = req.postDataJSON();
+      let body: any = null;
+      try {
+        body = req.postDataJSON();
+      } catch {
+        /* Storage uploads are binary. */
+      }
       const reply = (json: unknown, status = 200) =>
         route.fulfill({
           status,
@@ -57,6 +69,78 @@ function backend() {
           user,
         });
       if (path.endsWith("/logout")) return reply({});
+      if (path.endsWith("/preview_assets")) {
+        if (state.failPreviewReadNext) {
+          state.failPreviewReadNext = false;
+          return reply({ message: "Inventory request rejected" }, 400);
+        }
+        return reply(state.assets);
+      }
+      if (path.endsWith("/reserve_preview")) {
+        if (!state.board.nodes.some((n: any) => n.id === body.p_item))
+          return reply({ message: "Save this card to cloud first" }, 400);
+        if (
+          state.assets.length >= 25 ||
+          state.assets.some((a) => a.item_id === body.p_item)
+        )
+          return reply({ message: "Preview quota or duplicate" }, 400);
+        const id = crypto.randomUUID();
+        const asset = {
+          id,
+          workspace_id: "workspace-one",
+          item_id: body.p_item,
+          path: `${user.id}/${id}`,
+          state: "pending",
+        };
+        state.assets.push(asset);
+        return reply(asset);
+      }
+      if (path.endsWith("/complete_preview")) {
+        state.assets.find((a) => a.id === body.p_asset).state = "ready";
+        if (state.failRefreshAfterComplete) state.failPreviewReadNext = true;
+        return reply(null);
+      }
+      if (path.endsWith("/release_preview")) {
+        state.assets = state.assets.filter((a) => a.id !== body.p_asset);
+        return reply(null);
+      }
+      if (path.includes("/storage/v1/object/sign/") && req.method() === "POST")
+        return reply({
+          signedURL:
+            "/object/sign/untangle-previews/" +
+            path.split("/untangle-previews/")[1] +
+            "?token=test",
+        });
+      if (path.includes("/storage/v1/object/") && req.method() === "GET") {
+        const key = path.split("/untangle-previews/")[1];
+        const bytes = state.objects.get(key);
+        return bytes
+          ? route.fulfill({
+              status: 200,
+              contentType: "image/png",
+              body: bytes,
+              headers: { "access-control-allow-origin": "*" },
+            })
+          : reply({ message: "Not found" }, 404);
+      }
+      if (
+        path.endsWith("/storage/v1/object/untangle-previews") &&
+        req.method() === "DELETE"
+      ) {
+        for (const key of body.prefixes) state.objects.delete(key);
+        return reply(body.prefixes.map((name: string) => ({ name })));
+      }
+      if (
+        path.includes("/storage/v1/object/untangle-previews/") &&
+        req.method() === "POST"
+      ) {
+        if (state.failUploadNext) {
+          state.failUploadNext = false;
+          return reply({ message: "Upload unavailable" }, 503);
+        }
+        state.objects.set(path.split("/untangle-previews/")[1], previewPng);
+        return reply({ Key: path, Id: crypto.randomUUID() });
+      }
       if (path.endsWith("/ensure_workspace")) return reply("workspace-one");
       if (path.endsWith("/read_board"))
         return reply({
@@ -307,4 +391,121 @@ test("research trails and views sync to another device, and unchanged polling pr
     other.getByRole("button", { name: "Resume research", exact: true }),
   ).toBeVisible();
   await second.close();
+});
+
+test("private preview upload, portable ZIP restore, failed upload retry and cleanup", async ({
+  page,
+  context,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await note(page, "An illustrated idea");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page.getByRole("heading", { name: "An illustrated idea" }).dblclick();
+  await page
+    .locator('input[accept="image/png,image/jpeg,image/webp"]')
+    .setInputFiles({
+      name: "preview.png",
+      mimeType: "image/png",
+      buffer: previewPng,
+    });
+  await expect(
+    page.getByRole("button", {
+      name: "Preview attached — manage in Capture & import",
+    }),
+  ).toBeVisible();
+  await page.getByLabel("Close editor").click();
+  await expect(page.getByAltText("Attached preview")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Capture & import", exact: true })
+    .click();
+  const wait = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export portable ZIP" }).click();
+  const archive = await wait;
+  api.state.failUploadNext = true;
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .locator('input[accept="application/zip,.zip"]')
+    .setInputFiles((await archive.path())!);
+  await expect(
+    page.getByRole("button", { name: "Retry 1 image uploads" }),
+  ).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: "Retry 1 image uploads" }).click();
+  await expect(
+    page.getByText("Portable backup restored, including all previews."),
+  ).toBeVisible();
+  expect(api.state.assets).toHaveLength(2);
+  const orphan = page
+    .locator(".preview-row")
+    .filter({ hasText: "Unattached preview" });
+  page.once("dialog", (dialog) => dialog.accept());
+  await orphan.getByRole("button", { name: "Remove preview" }).click();
+  await expect(
+    page.getByText("Preview removed.", { exact: true }),
+  ).toBeVisible();
+  expect(api.state.assets).toHaveLength(1);
+  expect(api.state.objects.size).toBe(1);
+});
+
+test("invalid or oversized preview files do not reserve storage", async ({
+  page,
+  context,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await note(page, "No invalid files");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page.getByRole("heading", { name: "No invalid files" }).dblclick();
+  const input = page.locator('input[accept="image/png,image/jpeg,image/webp"]');
+  await input.setInputFiles({
+    name: "fake.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("not an image"),
+  });
+  await expect(page.getByRole("alert")).toContainText("not a readable image");
+  expect(api.state.assets).toHaveLength(0);
+  await input.setInputFiles({
+    name: "large.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(2097153),
+  });
+  await expect(page.getByRole("alert")).toContainText("up to 2 MiB");
+  expect(api.state.assets).toHaveLength(0);
+  expect(api.state.objects.size).toBe(0);
+});
+
+test("a preview inventory refresh failure never deletes a completed upload", async ({
+  page,
+  context,
+}) => {
+  const api = backend();
+  await api.attach(context);
+  await login(page);
+  await note(page, "Keep the uploaded image");
+  await expect(page.getByText("Saved to cloud", { exact: true })).toBeVisible();
+  await page
+    .getByRole("heading", { name: "Keep the uploaded image" })
+    .dblclick();
+  api.state.failRefreshAfterComplete = true;
+  await page
+    .locator('input[accept="image/png,image/jpeg,image/webp"]')
+    .setInputFiles({
+      name: "preview.png",
+      mimeType: "image/png",
+      buffer: previewPng,
+    });
+  await expect(
+    page.getByRole("button", {
+      name: "Preview attached — manage in Capture & import",
+    }),
+  ).toBeVisible();
+  await page.getByLabel("Close editor").click();
+  await page
+    .getByRole("button", { name: "Capture & import", exact: true })
+    .click();
+  await expect(page.getByText(/Preview storage is unavailable/)).toBeVisible();
+  expect(api.state.objects.size).toBe(1);
+  expect(api.state.assets[0].state).toBe("ready");
 });

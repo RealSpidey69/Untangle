@@ -38,6 +38,8 @@ import "./App.css";
 import { ResearchTools, Library } from "./research/ResearchTools";
 import { filterCards, matchesQuery } from "./research/graph";
 import { defaultFilters, type SavedView } from "./research/types";
+import { CaptureTools, PreviewUpload } from "./capture/CaptureTools";
+import { usePreviews } from "./capture/previews";
 import { Backups } from "./cloud/Backups";
 import { Account } from "./cloud/Account";
 import { useBoard } from "./cloud/useBoard";
@@ -82,6 +84,14 @@ function CardNode({ data, selected }: NodeProps<Card>) {
           </a>
         )}
       </div>
+      {typeof data.previewUrl === "string" && (
+        <img
+          className="card-preview"
+          src={data.previewUrl}
+          alt="Attached preview"
+          loading="lazy"
+        />
+      )}
       <h2>{data.title}</h2>
       {data.url && <div className="domain">{new URL(data.url).hostname}</div>}
       {data.note && <p>{data.note}</p>}
@@ -149,6 +159,7 @@ function Workspace({
     begin,
     end,
   } = useBoard(cloud);
+  const previews = usePreviews(cloud);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(defaultFilters);
   const [mode, setMode] = useState<"canvas" | "library">("canvas");
@@ -298,7 +309,7 @@ function Workspace({
     const card = {
       ...editing,
       data: {
-        ...editing.data,
+        kind: editing.data.kind,
         title: String(form.get("title")).trim(),
         url,
         emoji: String(form.get("emoji") || "🔗"),
@@ -343,8 +354,21 @@ function Workspace({
     setEditing(null);
   }
   function exportBoard() {
+    if (
+      previews.assets.some(
+        (asset) =>
+          asset.state === "ready" &&
+          board.nodes.some((n) => n.id === asset.item_id),
+      ) &&
+      !window.confirm(
+        "JSON contains graph data only. Use portable ZIP to include image files. Export graph JSON only?",
+      )
+    )
+      return;
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(board, null, 2)], { type: "application/json" }),
+      new Blob([JSON.stringify(parseBoard(JSON.stringify(board)), null, 2)], {
+        type: "application/json",
+      }),
     );
     const a = document.createElement("a");
     a.href = url;
@@ -394,12 +418,14 @@ function Workspace({
           ...n,
           data: {
             ...n.data,
+            previewUrl: previews.assets.find((asset) => asset.item_id === n.id)
+              ?.url,
             metadata:
               metadata[n.id]?.url === n.data.url ? metadata[n.id] : undefined,
           },
           style: { opacity: matchesQuery(n, query) ? 1 : 0.16 },
         })),
-    [filtered, metadata, query, filters.focusId],
+    [filtered, metadata, query, filters.focusId, previews.assets],
   );
   const visibleIds = new Set(visibleNodes.map((n) => n.id));
   const visibleEdges = board.edges.filter(
@@ -418,6 +444,12 @@ function Workspace({
         </span>
         <div className="header-actions">
           {accountControls}
+          <CaptureTools
+            board={board}
+            setBoard={setBoard}
+            cloud={cloud}
+            previews={previews}
+          />
           {cloud && (
             <Backups
               workspaceId={cloud.snapshot.workspaceId}
@@ -667,6 +699,14 @@ function Workspace({
               <X />
             </button>
           </div>
+          {board.nodes.some((n) => n.id === editing.id) && (
+            <PreviewUpload
+              itemId={editing.id}
+              cloud={cloud}
+              previews={previews}
+              onError={setError}
+            />
+          )}
           <form key={editing.id} onSubmit={saveCard}>
             <label>
               Emoji

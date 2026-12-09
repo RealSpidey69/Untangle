@@ -51,3 +51,11 @@ Tests cover SQL ownership/RLS, revisions, validation, backup retention, stale le
 `ResearchTools.tsx` provides trails, saved views, a paginated library and keyboard connection forms. Rendering is capped independently of stored data: 250 graph cards, 50 library rows and 25 relationship forms per page. The full board remains available to filters, exports and persistence.
 
 The second database migration adds `workspaces.research`, upgrades card status fields and validates all references before using the existing graph transaction. Research state and full version-2 backups commit atomically with items and connections. Wrapper RPCs retain ownership checks; internal legacy RPCs are revoked from client roles. Existing backups migrate on frontend read.
+
+## Phase 4 capture and files
+
+The extension opens a versioned capture fragment in the app, where it is validated and reviewed before saving. It needs no cloud tokens or broad host permissions. Browser HTML import uses parse5's inert data tree, conservative URL duplicate comparison and an additive merge. Portable ZIP manifests bundle canonical graph data with image bytes; graph-only JSON remains backward-compatible.
+
+Private preview reservations are separate from graph state, keyed by workspace/item and charged even when the card is deleted. Owner-only Storage policies permit inserts only into reserved paths, prohibit overwrite, and enforce private reads/deletes. A trigger locks reservations during object insertion; release checks that the object is absent. The bucket caps individual files at 2 MiB and the reservation RPC caps each personal workspace at 25 slots. Preview completion requires a stored object. Client validation additionally decodes images and bounds dimensions.
+
+Uploads and portable restores cross database/object-store boundaries. Graph saves remain atomic; image failures are explicitly reported with retry and cleanup controls. Account deletion cleans stored objects before removing the Auth user and cascading database rows. No remote website screenshot service is introduced.
